@@ -23,7 +23,8 @@ export function mount(el, ctx) {
   }
   function detail(id) {
     openId = id;
-    const g = all.find(x => x.id === id); if (!g) { if (loaded) ctx.go(); return; }
+    const g = all.find(x => x.id === id);
+    if (!g) { if (loaded) goals.get(id).then(x => { if (!x && openId === id) ctx.go(); }); return; } // brand-new goal: wait for the next snapshot
     const p = ui.page(el, { title: g.title, back: () => ctx.go(), backLabel: 'Goals', large: false, actions: [{ label: 'Edit', onclick: () => edit(g) }] });
     const v = pct(g);
     p.content.append(h('div', { style: { padding: '20px 0' } }, h('div.ring', { style: { '--p': v, '--c': v >= 100 ? 'var(--green)' : 'var(--orange)' } }, h('div', [h('div', { style: { fontSize: '28px', fontWeight: 700 } }, v + '%'), h('div', { style: { fontSize: '12px', color: 'var(--label2)' } }, g.area || '')]))),
