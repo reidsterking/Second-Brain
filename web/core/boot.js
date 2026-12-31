@@ -1,24 +1,32 @@
 // Boot: lock screen -> home screen (springboard) -> apps. Hash routes: #/<app>/<sub...>
 import { auth } from './firebase.js';
-import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from '../vendor/firebase.js';
+import { onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail } from '../vendor/firebase.js';
 import { db } from './db.js';
 import * as ui from './ui.js';
-import { h } from './ui.js';
+import { h, icons } from './ui.js';
+import * as native from './native.js';
+import * as notify from './notify.js';
 import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus } from './updater.js';
 
 const root = document.getElementById('root');
-const state = { registry: null, current: null, iconRect: null, badges: {}, unsubs: [] };
-export const WALLPAPERS = [
-  'radial-gradient(120% 80% at 10% 0%, #5b3df5 0%, transparent 55%), radial-gradient(100% 70% at 100% 30%, #ff5e7e 0%, transparent 50%), radial-gradient(120% 90% at 50% 110%, #1fb6ff 0%, transparent 60%), #14112a',
-  'radial-gradient(120% 90% at 0% 0%, #0f9b8e 0%, transparent 55%), radial-gradient(120% 90% at 100% 100%, #1d4ed8 0%, transparent 60%), #071a2b',
-  'radial-gradient(120% 90% at 20% 0%, #f59e0b 0%, transparent 50%), radial-gradient(120% 90% at 100% 80%, #db2777 0%, transparent 55%), #2a0f1f',
-  'linear-gradient(160deg, #2b2b30, #0c0c0f)',
-  'radial-gradient(130% 90% at 50% 0%, #6ee7b7 0%, transparent 45%), radial-gradient(120% 90% at 0% 100%, #065f46 0%, transparent 60%), #052e24',
-];
-export const wallpaper = () => WALLPAPERS[+localStorage.getItem('brain.wallpaper') || 0] || WALLPAPERS[0];
+const state = { registry: null, current: null, badges: {}, unsubs: [], data: {} };
+
+/* ---------- Wallpaper: follows the time of day unless one is picked in Settings ---------- */
+export const WALLPAPERS = [['auto', 'Follows Your Day'], ['dawn', 'Dawn'], ['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night'], ['forest', 'Forest'], ['graphite', 'Graphite']];
+export function phase() {
+  const pick = localStorage.getItem('brain.wallpaper');
+  if (pick && isNaN(+pick) && pick !== 'auto') return pick;
+  const hr = new Date().getHours();
+  return hr >= 5 && hr < 8 ? 'dawn' : hr >= 8 && hr < 17 ? 'day' : hr >= 17 && hr < 20 ? 'dusk' : 'night';
+}
+export const wallpaper = phase;
+const wallEl = () => h('div.wallpaper', { 'data-phase': phase() });
+setInterval(() => document.querySelectorAll('.wallpaper').forEach(w => (w.dataset.phase = phase())), 5 * 60e3);
+window.addEventListener('brain:wallpaper', () => document.querySelectorAll('.wallpaper').forEach(w => (w.dataset.phase = phase())));
 
 registerWorker();
 navigator.storage?.persist?.().catch(() => {});
+if (localStorage.getItem('brain.reduceMotion') === '1') document.documentElement.classList.add('reduce-motion');
 
 async function loadRegistry() {
   if (!state.registry) state.registry = await (await fetch('/apps.json')).json();
@@ -28,61 +36,74 @@ const iconSrc = id => `/icons/${id}.svg`;
 
 /* ---------------- Lock screen ---------------- */
 function lockScreen() {
-  let mode = 'in';
   root.innerHTML = '';
-  const clock = h('div.clock'), date = h('div.date');
+  const clock = h('div.clock.num'), date = h('div.date');
   const tick = () => { const d = new Date(); clock.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/i, ''); date.textContent = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }); };
   tick(); const timer = setInterval(tick, 10000);
-  const email = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'username', autocapitalize: 'off' });
-  const pass = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password' });
-  const err = h('div.err');
+  const email = h('input.glass.on-dark', { type: 'email', placeholder: 'Email', autocomplete: 'username', autocapitalize: 'off', 'aria-label': 'Email' });
+  const pass = h('input.glass.on-dark', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', 'aria-label': 'Password' });
+  const err = h('div.err', { role: 'alert' });
   const go = h('button.btn', { type: 'submit' }, 'Unlock');
-  const toggleMode = h('button.link', { type: 'button' }, 'First time? Create your account');
-  const reset = h('button.link', { type: 'button' }, 'Forgot password');
-  toggleMode.onclick = () => { mode = mode === 'in' ? 'up' : 'in'; go.textContent = mode === 'in' ? 'Unlock' : 'Create account'; toggleMode.textContent = mode === 'in' ? 'First time? Create your account' : 'Have an account? Sign in'; pass.autocomplete = mode === 'in' ? 'current-password' : 'new-password'; err.textContent = ''; };
+  const reset = h('button.link', { type: 'button' }, 'Forgot Password');
   reset.onclick = async () => { if (!email.value) { err.textContent = 'Enter your email first.'; return; } try { await sendPasswordResetEmail(auth, email.value.trim()); err.textContent = 'Reset email sent.'; } catch (e) { err.textContent = msg(e); } };
   const msg = e => ({ 'auth/invalid-credential': 'Wrong email or password.', 'auth/wrong-password': 'Wrong email or password.', 'auth/user-not-found': 'No account with that email.',
-    'auth/email-already-in-use': 'That email already has an account. Sign in instead.', 'auth/weak-password': 'Use at least 6 characters.',
-    'auth/network-request-failed': 'No connection.', 'auth/admin-restricted-operation': 'New accounts are turned off.', 'auth/operation-not-allowed': 'Sign-in is not enabled in Firebase yet.', 'auth/configuration-not-found': 'Sign-in is not enabled in Firebase yet.' }[e.code] || e.message);
+    'auth/network-request-failed': 'No connection. Try again when you are online.', 'auth/too-many-requests': 'Too many tries. Wait a minute, then try again.' }[e.code] || e.message);
   const form = h('form', { onsubmit: async e => {
     e.preventDefault(); err.textContent = ''; go.disabled = true;
-    try { mode === 'in' ? await signInWithEmailAndPassword(auth, email.value.trim(), pass.value) : await createUserWithEmailAndPassword(auth, email.value.trim(), pass.value); clearInterval(timer); }
-    catch (ex) { err.textContent = msg(ex); } finally { go.disabled = false; }
-  } }, [email, pass, err, go, reset]); // sign-ups are disabled in Firebase; toggleMode kept for a future reset
-  root.append(h('div.wallpaper', { style: { background: wallpaper() } }), h('div.lock', [date, clock, form]));
+    try { await signInWithEmailAndPassword(auth, email.value.trim(), pass.value); clearInterval(timer); native.haptic('success'); }
+    catch (ex) { err.textContent = msg(ex); native.haptic('error'); } finally { go.disabled = false; }
+  } }, [email, pass, err, go, reset]);
+  root.append(wallEl(), h('div.lock', [date, clock, form]));
+  window.__brainBooted = true;
+}
+
+/* Optional Face ID lock when Brain comes back after a while (Settings → Face ID). */
+let lockedAt = 0, faceShown = false;
+async function faceLock() {
+  if (faceShown || localStorage.getItem('brain.faceLock') !== '1' || !native.isNative()) return;
+  faceShown = true;
+  const cover = h('div', { style: { position: 'absolute', inset: '0', zIndex: '500' } });
+  const btn = h('button.face.glass.on-dark', { 'aria-label': 'Unlock with Face ID', html: icons.face });
+  cover.append(wallEl(), h('div.lock', [h('div.date', 'Brain is locked'), h('div', { style: { marginTop: 'auto' } }, btn)]));
+  root.append(cover);
+  const tryIt = async () => { try { if (await native.biometric('Unlock Brain')) { cover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250 }).finished.then(() => cover.remove()); faceShown = false; } } catch {} };
+  btn.onclick = tryIt; tryIt();
 }
 
 /* ---------------- Home screen ---------------- */
-function appIcon(app, { inDock } = {}) {
+function appIcon(app) {
   const badge = h('span.badge', { style: { display: 'none' } });
-  const el = h('button.icon', { 'data-app': app.id, 'aria-label': app.name, onclick: () => {
-    const r = el.querySelector('.tile').getBoundingClientRect();
-    state.iconRect = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    location.hash = '#/' + app.id;
-  } }, [h('span.tile', { style: { background: app.color } }, [h('img', { src: iconSrc(app.id), alt: '' }), badge]), h('span.name', app.name)]);
+  const tile = h('span.tile', { style: { '--c': app.color } }, [h('img', { src: iconSrc(app.id), alt: '' })]);
+  const el = h('button.icon', { 'data-app': app.id, 'aria-label': app.name, onclick: () => { native.haptic('light'); location.hash = '#/' + app.id; } }, [tile, badge, h('span.name', app.name)]);
   return el;
 }
-function setBadge(id, n) {
+export function setBadge(id, n) {
   state.badges[id] = n;
-  document.querySelectorAll(`.icon[data-app="${id}"] .badge`).forEach(b => { b.style.display = n ? '' : 'none'; b.textContent = n; });
+  document.querySelectorAll(`.icon[data-app="${id}"] .badge`).forEach(b => { b.style.display = n ? '' : 'none'; b.textContent = n > 99 ? '99+' : n; b.setAttribute('aria-label', `${n} new`); });
 }
-export { setBadge };
 
-function widget() {
-  const el = h('button.widget', { onclick: () => { location.hash = '#/today'; } });
+// The brief: a short read of your day, written from your own data (no AI needed).
+function brief() {
+  const el = h('button.widget', { onclick: () => { location.hash = '#/today'; }, 'aria-label': 'Today' });
   const render = () => {
-    const d = new Date();
+    const d = new Date(), hr = d.getHours();
+    const name = (JSON.parse(localStorage.getItem('brain.profile') || '{}').name || '').split(' ')[0];
     const w = JSON.parse(localStorage.getItem('brain.weather') || 'null');
-    const tasks = state.todayTasks || [];
+    const tasks = state.data.dueTasks || [], hab = state.data.habits, next = state.data.nextEvent;
+    const items = [];
+    if (next) items.push(['var(--red)', `${next.title} · ${ui.timeStr(next.start)}`]);
+    if (tasks.length) items.push(['#64d2ff', tasks.length === 1 ? `1 task: ${tasks[0].title}` : `${tasks.length} tasks · first: ${tasks[0].title}`]);
+    else items.push(['#64d2ff', 'No tasks due today']);
+    if (hab && hab.total) items.push(['#bf5af2', hab.done === hab.total ? 'All habits done' : `${hab.done} of ${hab.total} habits done`]);
     el.innerHTML = '';
-    el.append(
-      h('div', [h('div.w-date', d.toLocaleDateString(undefined, { weekday: 'long' })), h('div.w-day', d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })),
-        tasks.length ? h('div.w-line', [h('b', String(tasks.length)), tasks.length === 1 ? 'task today' : 'tasks today']) : h('div.w-line', 'Nothing due today'),
-        tasks[0] ? h('div.w-line', { style: { opacity: .8 } }, '• ' + tasks[0].title) : null]),
-      h('div.w-right', w ? [h('div.w-temp', Math.round(w.temp) + '°'), h('div', [h('div.w-cond', w.place || ''), h('div.w-cond', w.cond || '')])] : [h('div.w-cond', 'Open Weather to set location')]));
+    el.append(h('div.brief', [
+      h('div', [h('div.w-eyebrow', d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })),
+        h('div.w-head', (hr < 5 ? 'Late night' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + (name ? `, ${name}` : '')),
+        h('div.w-items', items.slice(0, 3).map(([c, t]) => h('div.w-item', { style: { '--dot': c } }, [h('i'), h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, t)])))]),
+      w ? h('div', { style: { textAlign: 'right' } }, [h('div.w-big', Math.round(w.temp) + '°'), h('div.w-line.w-dim', w.cond || '')]) : null,
+    ]));
   };
-  render();
-  state.renderWidget = render;
+  render(); state.renderBrief = render;
   return el;
 }
 
@@ -90,71 +111,151 @@ async function homeScreen() {
   const reg = await loadRegistry();
   root.innerHTML = '';
   const dockIds = new Set(reg.dock);
-  const gridApps = reg.apps.filter(a => !dockIds.has(a.id));
-  const perPage = 20;
-  const pages = h('div.pages');
-  const pageCount = Math.max(1, Math.ceil((gridApps.length + 8) / perPage));
-  const dots = h('div.dots');
+  const hidden = new Set(JSON.parse(localStorage.getItem('brain.hidden') || '[]'));
+  const gridApps = reg.apps.filter(a => !dockIds.has(a.id) && !hidden.has(a.id));
+  const first = 16, per = 24;
+  const pageCount = 1 + Math.max(0, Math.ceil((gridApps.length - first) / per));
+  const pages = h('div.pages'), dots = h('div.dots', { 'aria-hidden': 'true' });
   for (let p = 0; p < pageCount; p++) {
     const grid = h('div.grid');
-    if (p === 0) grid.append(widget());
-    const slice = p === 0 ? gridApps.slice(0, perPage - 8) : gridApps.slice(perPage - 8 + (p - 1) * perPage, perPage - 8 + p * perPage);
+    if (p === 0) grid.append(brief());
+    const slice = p === 0 ? gridApps.slice(0, first) : gridApps.slice(first + (p - 1) * per, first + p * per);
     slice.forEach(a => grid.append(appIcon(a)));
     pages.append(h('div.page', grid));
     dots.append(h('i' + (p === 0 ? '.on' : '')));
   }
   pages.addEventListener('scroll', () => { const i = Math.round(pages.scrollLeft / pages.clientWidth); [...dots.children].forEach((d, j) => d.classList.toggle('on', i === j)); }, { passive: true });
-  const dock = h('div.dock', h('div.grid', reg.dock.map(id => reg.apps.find(a => a.id === id)).filter(Boolean).map(a => appIcon(a, { inDock: true }))));
-  const board = h('div.springboard', [pages, pageCount > 1 ? dots : h('div', { style: { height: '14px' } }), dock]);
-  root.append(h('div.wallpaper', { style: { background: wallpaper() } }), board);
+  const search = h('button.search-pill.glass.on-dark', { onclick: openSearch }, [h('span', { html: icons.search, style: { display: 'contents' } }), 'Search']);
+  const dock = h('div.dock.glass.on-dark', h('div.grid', reg.dock.map(id => reg.apps.find(a => a.id === id)).filter(Boolean).map(appIcon)));
+  const board = h('div.springboard', [pages, pageCount > 1 ? dots : null, search, dock]);
+  root.append(wallEl(), board);
   state.board = board;
   for (const [id, n] of Object.entries(state.badges)) setBadge(id, n);
+  window.__brainBooted = true;
   route();
 }
 
-/* Live data for badges + widget */
+/* Global search across every app's data */
+async function openSearch() {
+  const s = ui.sheet({ title: 'Search', medium: false });
+  const input = h('input', { placeholder: 'Notes, tasks, people, anything', enterkeyhint: 'search', 'aria-label': 'Search' });
+  const results = h('div');
+  s.body.append(h('div.search', [h('span', { html: icons.search, style: { display: 'contents' } }), input]), results);
+  setTimeout(() => input.focus(), 300);
+  const reg = await loadRegistry();
+  const sources = [
+    ['notes', n => [n.title || (n.body || '').split('\n')[0], n.body], n => `#/notes/${n.id}`],
+    ['tasks', t => [t.title, t.notes], () => '#/tasks'],
+    ['goals', g => [g.title, g.why], g => `#/goals/${g.id}`],
+    ['journal', j => [ui.relDay(j.id), j.body], j => `#/journal/${j.id}`],
+    ['habits', x => [x.name], () => '#/habits'],
+    ['people', p => [p.name, [p.notes, p.relation].filter(Boolean).join(' ')], p => `#/people/${p.id}`],
+    ['watchlist', w => [w.title, w.kind], () => '#/watchlist'],
+  ];
+  const cache = {};
+  await Promise.all(sources.map(async ([c]) => { try { cache[c] = await db.col(c).list({ order: null, max: 500 }); } catch { cache[c] = []; } }));
+  const run = () => {
+    const q = input.value.trim().toLowerCase(); results.innerHTML = '';
+    if (!q) return;
+    let any = false;
+    for (const [c, fields, link] of sources) {
+      const app = reg.apps.find(a => a.id === c); if (!app) continue;
+      const hits = cache[c].filter(x => fields(x).filter(Boolean).join(' ').toLowerCase().includes(q)).slice(0, 6);
+      if (!hits.length) continue; any = true;
+      results.append(ui.section(app.name, hits.map(x => { const [t, sub] = fields(x); return ui.row({ left: ui.glyph(app.color, `<img src="${iconSrc(c)}" alt="">`), title: t || 'Untitled', sub: sub ? String(sub).slice(0, 120) : null, chevron: true, onclick: () => { s.close(); location.hash = link(x); } }); })));
+    }
+    if (!any) results.append(ui.empty('No results', `Nothing matches “${input.value.trim()}”.`));
+  };
+  input.addEventListener('input', ui.debounce(run, 120));
+}
+
+/* Live data for badges, the brief, and notifications */
 function startWatchers() {
   state.unsubs.forEach(u => u()); state.unsubs = [];
+  db.meta('profile').get().then(p => localStorage.setItem('brain.profile', JSON.stringify({ name: p.name || '' }))).then(() => state.renderBrief?.());
   state.unsubs.push(db.col('tasks').watch(list => {
     const today = ui.dayKey();
-    const due = list.filter(t => !t.done && t.due && t.due <= today);
-    state.todayTasks = due;
+    const due = list.filter(t => !t.done && t.due && t.due <= today).sort((a, b) => (a.remindAt || 9e15) - (b.remindAt || 9e15));
+    state.data.dueTasks = due;
     setBadge('tasks', due.length);
-    state.renderWidget?.();
+    state.renderBrief?.();
+    notify.setSource('tasks', list.filter(t => !t.done && (t.remindAt || t.repeat)).map(t => ({
+      id: 'task.' + t.id, title: t.title, body: t.notes || (t.repeat ? 'Repeating reminder' : 'Reminder'), category: 'task', thread: 'tasks', url: '#/tasks',
+      ...(t.repeat ? { repeat: t.repeat } : { at: t.remindAt }), priority: !!t.flagged,
+    })));
+  }, { order: null }));
+  state.unsubs.push(db.col('habits').watch(list => {
+    const today = ui.dayKey(), hs = list.filter(x => !x.archived);
+    state.data.habits = { total: hs.length, done: hs.filter(x => x.log?.[today]).length };
+    state.renderBrief?.();
+    notify.setSource('habits', hs.filter(x => x.remind).flatMap(x => [].concat(x.remind).map((r, i) => ({
+      id: `habit.${x.id}.${i}`, title: x.name, body: x.cue || 'Time for your habit', category: 'habit', thread: 'habits', url: '#/habits', repeat: r,
+    }))));
+  }, { order: null }));
+  state.unsubs.push(db.col('nudges').watch(list => {
+    notify.setSource('assistant', list.filter(n => !n.dismissed && n.fireAt > Date.now()).map(n => ({ id: 'nudge.' + n.id, title: n.title, body: n.body || '', at: n.fireAt, url: n.url || '#/assistant', thread: 'assistant' })));
   }, { order: null }));
 }
 
+/* Notification taps and actions */
+native.onEvent(async e => {
+  if (e.type === 'notification.open' && e.url) location.hash = e.url.replace(/^.*#/, '#');
+  if (e.type === 'notification.action') {
+    const [kind, id] = (e.id || '').split('.');
+    if (kind === 'task' && e.action === 'done') db.col('tasks').update(id, { done: true, doneAt: Date.now() });
+    if (kind === 'habit' && e.action === 'done') db.col('habits').update(id, { ['log.' + ui.dayKey()]: true });
+  }
+});
+
 /* ---------------- App windows + router ---------------- */
 function parseHash() { const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent); return { id: parts[0] || null, path: parts.slice(1) }; }
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce-motion');
+const EASE = 'cubic-bezier(.32,.72,0,1)';
 
 async function route() {
   if (!state.board) return;
   const { id, path } = parseHash();
   const cur = state.current;
-  if (cur && cur.id === id) { cur.route?.(path); return; }
+  if (cur && cur.id === id) {
+    const dir = cur.swiping ? 'swipe' : path.length > cur.path.length ? 'push' : path.length < cur.path.length ? 'pop' : (path.join('/') !== cur.path.join('/') ? 'push' : null);
+    cur.swiping = false;
+    if (dir) cur.host.dataset.navDir = dir === 'swipe' ? 'pop' : dir;
+    cur.path = path; cur.route?.(path);
+    setTimeout(() => delete cur.host.dataset.navDir, 500);
+    return;
+  }
   if (cur) closeApp();
   if (id) await openApp(id, path);
 }
 window.addEventListener('hashchange', route);
 
+function iconRect(id) { const t = document.querySelector(`.icon[data-app="${id}"] .tile`); return t ? t.getBoundingClientRect() : null; }
+function zoomFrames(id, open) {
+  const r = iconRect(id), W = innerWidth, H = innerHeight;
+  const from = r ? `translate(${r.left + r.width / 2 - W / 2}px, ${r.top + r.height / 2 - H / 2}px) scale(${r.width / W}, ${r.height / H})` : 'scale(.85)';
+  const a = [{ transform: from, borderRadius: '120px', opacity: r ? 1 : 0 }, { transform: 'none', borderRadius: '0px', opacity: 1 }];
+  return open ? a : a.reverse();
+}
+
 async function openApp(id, path) {
   const reg = await loadRegistry();
   const app = reg.apps.find(a => a.id === id);
   if (!app) { location.hash = ''; return; }
-  const win = h('div.app-window');
-  const o = state.iconRect || { x: innerWidth / 2, y: innerHeight / 2 };
-  win.style.setProperty('--ox', o.x + 'px'); win.style.setProperty('--oy', o.y + 'px');
-  const host = h('div', { style: { display: 'flex', flexDirection: 'column', flex: '1', minHeight: '0', position: 'relative' } });
-  win.append(host, homeGesture(win));
+  const win = h('div.app-window', { style: { '--tint': app.color } });
+  const host = h('div.stack');
+  win.append(host, edgeSwipe(win), homeGesture(win));
   root.append(win);
+  if (!reduceMotion()) {
+    win.animate(zoomFrames(id, true), { duration: 480, easing: 'cubic-bezier(.2,.9,.25,1)' });
+    host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 60, fill: 'backwards' });
+  }
   state.board.classList.add('behind');
-  const entry = { id, win, host };
+  const entry = { id, win, host, path };
   state.current = entry;
   const ctx = {
-    app, db, ui, path, setBadge,
+    app, db, ui, native, path, setBadge, registry: reg,
     go: sub => { location.hash = '#/' + id + (sub ? '/' + [].concat(sub).map(encodeURIComponent).join('/') : ''); },
     home: () => { location.hash = ''; },
-    registry: reg,
   };
   try {
     if (app.css) document.head.append(h('link', { rel: 'stylesheet', href: `/apps/${id}/styles.css`, 'data-app-css': id }));
@@ -174,21 +275,45 @@ function closeApp() {
   state.current = null;
   try { cur.unmount?.(); } catch (e) { console.error(e); }
   document.querySelector(`link[data-app-css="${cur.id}"]`)?.remove();
-  cur.win.style.transform = '';
-  cur.win.classList.add('closing');
+  cur.win.classList.add('closing'); cur.win.style.pointerEvents = 'none';
   state.board.classList.remove('behind');
-  setTimeout(() => cur.win.remove(), 300);
-  state.renderWidget?.();
+  const start = cur.win.style.transform;
+  cur.win.style.transform = '';
+  const frames = zoomFrames(cur.id, false);
+  if (start) frames[0].transform = start;
+  if (reduceMotion()) { cur.win.remove(); return; }
+  cur.win.animate(frames, { duration: 420, easing: EASE, fill: 'forwards' }).finished.then(() => cur.win.remove());
+  state.renderBrief?.();
 }
+// Swipe up from the bottom edge to go home; the window follows your finger.
 function homeGesture(win) {
   const zone = h('div.home-zone', h('div.home-bar'));
-  let y0 = null, moved = 0;
-  zone.addEventListener('pointerdown', e => { y0 = e.clientY; moved = 0; zone.setPointerCapture(e.pointerId); win.style.animation = 'none'; });
+  let y0 = null, moved = 0, t0 = 0;
+  zone.addEventListener('pointerdown', e => { y0 = e.clientY; t0 = performance.now(); moved = 0; zone.setPointerCapture(e.pointerId); });
   zone.addEventListener('pointermove', e => {
     if (y0 == null) return; moved = Math.max(0, y0 - e.clientY);
-    const s = Math.max(.6, 1 - moved / 600); win.style.transform = `translateY(${-moved * .5}px) scale(${s})`; win.style.borderRadius = Math.min(40, moved / 4) + 'px';
+    const s = Math.max(.55, 1 - moved / 700); win.style.transform = `translateY(${-moved * .45}px) scale(${s})`; win.style.borderRadius = Math.min(44, moved / 3) + 'px';
   });
-  const end = () => { if (y0 == null) return; y0 = null; if (moved > 50 || moved < 4) location.hash = ''; else { win.style.transition = 'transform .25s'; win.style.transform = ''; setTimeout(() => (win.style.transition = ''), 260); } };
+  const end = () => { if (y0 == null) return; y0 = null; const v = moved / (performance.now() - t0);
+    if (moved > 60 || v > .5 || moved < 4) { native.haptic('light'); location.hash = ''; }
+    else { win.animate([{ transform: win.style.transform }, { transform: 'none' }], { duration: 300, easing: EASE }); win.style.transform = ''; win.style.borderRadius = ''; } };
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+  return zone;
+}
+// Swipe right from the left edge to go back one screen (or home from an app's first screen).
+function edgeSwipe(win) {
+  const zone = h('div.edge-zone');
+  let x0 = null, dx = 0, t0 = 0, view = null;
+  zone.addEventListener('pointerdown', e => { x0 = e.clientX; t0 = performance.now(); dx = 0; zone.setPointerCapture(e.pointerId); view = win.querySelector('.stack > .view:last-of-type'); });
+  zone.addEventListener('pointermove', e => { if (x0 == null || !view) return; dx = Math.max(0, e.clientX - x0); view.style.transform = `translateX(${dx}px)`; view.style.boxShadow = '-8px 0 30px rgba(0,0,0,.12)'; });
+  const end = () => {
+    if (x0 == null || !view) return; x0 = null;
+    const v = dx / (performance.now() - t0), go = dx > innerWidth * .33 || (v > .45 && dx > 30);
+    const cur = state.current;
+    if (go && cur && cur.path.length) { native.haptic('light'); cur.swiping = true; history.back(); }
+    else if (go) { native.haptic('light'); win.style.transform = `translateX(${dx}px)`; view.style.transform = ''; location.hash = ''; }
+    else { view.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 280, easing: EASE }); view.style.transform = ''; view.style.boxShadow = ''; }
+  };
   zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
   return zone;
 }
@@ -198,22 +323,26 @@ async function updateCheck() {
   if (!navigator.onLine) return;
   try {
     const reg = await loadRegistry();
-    // First install never finished (e.g. was offline): finish it quietly now.
     if (navigator.serviceWorker?.controller && !(await workerStatus())) navigator.serviceWorker.controller.postMessage({ type: 'install' });
     const r = await checkForUpdate(reg.apps);
     setBadge('settings', r.available ? 1 : 0);
-    if (r.available && autoUpdate.get() && !state.current) { ui.toast(`Installing update ${r.latest.version}…`); await installUpdate(); }
+    if (r.available && autoUpdate.get() && !state.current) { ui.toast(`Installing update ${r.latest.version}`, { icon: 'clock' }); await installUpdate(); }
   } catch (e) { /* offline or server unreachable */ }
 }
 window.addEventListener('brain:update-status', e => setBadge('settings', e.detail.available ? 1 : 0));
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updateCheck(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { lockedAt = Date.now(); return; }
+  updateCheck(); native.drainEvents(); notify.flush();
+  if (lockedAt && Date.now() - lockedAt > 5 * 60e3 && auth.currentUser) faceLock();
+});
 
 /* ---------------- Start ---------------- */
-window.__brainBooted = true;
 onAuthStateChanged(auth, user => {
   if (!user) { state.board = null; state.current = null; state.unsubs.forEach(u => u()); lockScreen(); return; }
   homeScreen().then(() => {
     startWatchers();
+    native.drainEvents();
+    faceLock();
     if (sessionStorage.getItem('brain.justUpdated')) { sessionStorage.removeItem('brain.justUpdated'); ui.toast(`Updated to ${installedVersion}`); }
     setTimeout(updateCheck, 1500);
   });

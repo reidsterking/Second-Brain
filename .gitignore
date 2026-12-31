@@ -7,3 +7,4 @@ ios/**/xcuserdata/
 web/version.json
 web/core/build.js
 ._*
+design-review/
