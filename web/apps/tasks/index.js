@@ -41,11 +41,13 @@ export function mount(el, ctx) {
   }
 
   const preview = () => {
-    const r = parseWhen(quick.value);
+    const tag = (quick.value.match(/(^|\s)#([\w-]+)/) || [])[2];
+    const r = parseWhen(quick.value.replace(/(^|\s)#[\w-]+/g, ' '));
     hint.innerHTML = '';
-    if (!quick.value.trim() || (!r.at && !r.repeat)) { hint.style.display = 'none'; return; }
-    hint.style.display = 'flex';
-    hint.append(h('span.pill.tint.glass', { style: { padding: '7px 12px', fontSize: '.875rem' } }, [h('span', { html: r.repeat ? ui.icons.undo : ui.icons.bell, style: { display: 'inline-flex', width: '14px', height: '14px' } }), r.repeat ? describeRepeat(r.repeat) : describeAt(r.at)]));
+    if (!quick.value.trim() || (!r.at && !r.repeat && !tag)) { hint.style.display = 'none'; return; }
+    hint.style.display = 'flex'; hint.style.gap = '6px';
+    if (r.at || r.repeat) hint.append(h('span.pill.tint.glass', { style: { padding: '7px 12px', fontSize: '.875rem' } }, [h('span', { html: r.repeat ? ui.icons.undo : ui.icons.bell, style: { display: 'inline-flex', width: '14px', height: '14px' } }), r.repeat ? describeRepeat(r.repeat) : describeAt(r.at)]));
+    if (tag) { const l = listsUsed().find(x => x.toLowerCase().replace(/\s+/g, '') === tag.toLowerCase()) || tag[0].toUpperCase() + tag.slice(1); hint.append(h('span.pill.glass', { style: { padding: '7px 12px', fontSize: '.875rem' } }, l)); }
   };
   quick.addEventListener('input', preview);
   quick.addEventListener('keydown', e => { if (e.key === 'Enter' && quick.value.trim()) submit(); });
@@ -89,7 +91,12 @@ export function mount(el, ctx) {
     // A repeating reminder rolls forward instead of disappearing.
     if (v && t.repeat) { tasks.update(t.id, { lastDoneAt: Date.now(), due: ui.dayKey(ui.addDays(new Date(), 1)) }); ui.toast('Done for today'); return; }
     tasks.update(t.id, { done: v, doneAt: v ? Date.now() : null });
-    if (v) ui.toast('Completed', { action: 'Undo', onAction: () => tasks.update(t.id, { done: false, doneAt: null }) });
+    if (!v) return;
+    // Finishing the last thing due today gets a small moment
+    const t0 = today(), left = all.filter(x => x.id !== t.id && !x.done && x.due && x.due <= t0 && !x.repeat).length;
+    const wasToday = t.due && t.due <= t0;
+    if (wasToday && !left) { ui.haptic('success'); ui.toast('That’s everything for today', { icon: 'check', color: 'var(--green)', action: 'Undo', onAction: () => tasks.update(t.id, { done: false, doneAt: null }) }); }
+    else ui.toast('Completed', { action: 'Undo', onAction: () => tasks.update(t.id, { done: false, doneAt: null }) });
   }
   function remove(t) {
     const { id, ...copy } = t;

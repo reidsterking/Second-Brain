@@ -158,7 +158,11 @@ async function openAsk(prefill = '') {
     ['journal', j => [ui.relDay(j.id), j.body], j => `#/journal/${j.id}`],
     ['habits', x => [x.name], () => '#/habits'],
     ['people', p => [p.name, [p.notes, p.relation].filter(Boolean).join(' ')], p => `#/people/${p.id}`],
-    ['watchlist', w => [w.title, w.kind], () => '#/watchlist'],
+    ['watchlist', w => [w.title, [w.kind, w.by, w.who].filter(Boolean).join(' · ')], () => '#/watchlist'],
+    ['money', m => [m.note, `$${(+m.amount || 0).toFixed(2)} · ${ui.relDay(m.day)}`], () => '#/money'],
+    ['bills', b => [b.name, `$${(+b.amount || 0).toFixed(2)} · ${b.every === 'year' ? 'yearly' : 'monthly'}`], () => '#/money', 'money'],
+    ['food', f => [f.name, `${f.cal || 0} cal · ${ui.relDay(f.day)}`], () => '#/food'],
+    ['inbox', x => [x.text || x.title, x.note], () => '#/inbox'],
   ];
   const cache = {};
   const loaded = Promise.all(sources.map(async ([c]) => { try { cache[c] = await db.col(c).list({ order: null, max: 500 }); } catch { cache[c] = []; } }));
@@ -180,11 +184,13 @@ async function openAsk(prefill = '') {
     const apps = reg.apps.filter(a => a.name.toLowerCase().includes(q)).slice(0, 4);
     if (apps.length) results.append(ui.section('Apps', apps.map(a => ui.row({ left: ui.glyph(a.color, `<img src="${iconSrc(a.id)}" alt="">`), title: a.name, chevron: true, onclick: () => { s.close(); location.hash = '#/' + a.id; } }))));
     await loaded; if (input.value.trim().toLowerCase() !== q) return;
-    for (const [c, fields, link] of sources) {
-      const app = reg.apps.find(a => a.id === c); if (!app) continue;
-      const hits = cache[c].filter(x => fields(x).filter(Boolean).join(' ').toLowerCase().includes(q)).slice(0, 6);
+    const words = q.split(/\s+/).filter(Boolean);
+    for (const [c, fields, link, appId] of sources) {
+      const app = reg.apps.find(a => a.id === (appId || c)); if (!app) continue;
+      const hits = (cache[c] || []).filter(x => { const hay = fields(x).filter(Boolean).join(' ').toLowerCase(); return words.every(w => hay.includes(w)); })
+        .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)).slice(0, 6);
       if (!hits.length) continue;
-      results.append(ui.section(app.name, hits.map(x => { const [t, sub] = fields(x); return ui.row({ left: ui.glyph(app.color, `<img src="${iconSrc(c)}" alt="">`), title: t || 'Untitled', sub: sub ? String(sub).slice(0, 120) : null, chevron: true, onclick: () => { s.close(); location.hash = link(x); } }); })));
+      results.append(ui.section(c === 'bills' ? 'Bills' : app.name, hits.map(x => { const [t, sub] = fields(x); return ui.row({ left: ui.glyph(app.color, `<img src="${iconSrc(app.id)}" alt="">`), title: t || 'Untitled', sub: sub ? String(sub).slice(0, 120) : null, chevron: true, onclick: () => { s.close(); location.hash = link(x); } }); })));
     }
   };
   input.addEventListener('input', ui.debounce(run, 120));
@@ -209,11 +215,7 @@ function startWatchers() {
   }, { order: null }));
   state.unsubs.push(db.col('habits').watch(list => {
     const today = ui.dayKey(), hs = list.filter(x => !x.archived);
-    state.data.habits = { total: hs.length, done: hs.filter(x => x.log?.[today]).length }; state.data.habitsAll = hs; autoHabits();
-    state.renderBrief?.();
-    notify.setSource('habits', hs.filter(x => x.remind).flatMap(x => [].concat(x.remind).map((r, i) => ({
-      id: `habit.${x.id}.${i}`, title: x.name, body: x.cue || 'Time for your habit', category: 'habit', thread: 'habits', url: '#/habits', repeat: r,
-    }))));
+    state.data.habitsAll = hs; autoHabits(); habitNotifs();
   }, { order: null }));
   // Journal: a nightly question (opt-in), skipped on nights you already wrote.
   state.unsubs.push(db.col('journal').watch(list => { state.data.journalDays = new Set(list.map(e => e.day)); journalNudge(); }, { order: null }));
@@ -320,6 +322,36 @@ async function rainWatch() {
   } catch {}
 }
 
+/* Habit counts and reminders. Reminders are scheduled day by day (today and the next two days) so a habit
+   you've already done, a rest day, or a weekly habit that already hit its goal stays quiet. */
+const weekStartKey = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const weekMet = (x, d) => { if (!x.perWeek) return false; const s = weekStartKey(d); let n = 0; for (let i = 0; i < 7; i++) if (x.log?.[ui.dayKey(ui.addDays(s, i))]) n++; return n >= x.perWeek; };
+function habitNotifs() {
+  const hs = state.data.habitsAll || [], today = ui.dayKey(), now = new Date();
+  state.data.habits = { total: hs.length, done: hs.filter(x => x.log?.[today] || weekMet(x, now)).length };
+  state.renderBrief?.();
+  const items = [];
+  for (const x of hs) for (const [i, r] of [].concat(x.remind || []).entries()) for (let k = 0; k < 3; k++) {
+    const day = ui.addDays(now, k), key = ui.dayKey(day);
+    if (r.weekday && day.getDay() + 1 !== r.weekday) continue;
+    if (x.log?.[key] || x.rest?.[key] || weekMet(x, day)) continue;
+    const at = new Date(day); at.setHours(r.hour, r.minute || 0, 0, 0);
+    if (at > now) items.push({ id: `habit.${x.id}.${i}.${key}`, title: x.name, body: x.cue || 'Time for your habit', category: 'habit', thread: 'habits', url: '#/habits', at: +at });
+  }
+  notify.setSource('habits', items);
+}
+
+/* A new day: refresh anything that thinks in "today" (the open app, counts, and day-by-day reminders). */
+let lastDay = ui.dayKey();
+function checkNewDay() {
+  const d = ui.dayKey(); if (d === lastDay) return;
+  lastDay = d;
+  habitNotifs(); morning(); journalNudge(); state.renderBrief?.();
+  window.dispatchEvent(new Event('brain:newday'));
+  if (state.current && !document.querySelector('.sheet')) remount();
+}
+setInterval(checkNewDay, 60e3);
+
 /* Habits that check themselves off from Apple Health (steps, exercise minutes, active calories). */
 async function autoHabits() {
   const hs = (state.data.habitsAll || []).filter(x => x.auto?.metric && x.auto.goal && !x.log?.[ui.dayKey()]);
@@ -353,7 +385,11 @@ native.onEvent(async e => {
   const type = e.type === 'notification.open' ? 'open' : e.type === 'notification.action' ? e.action : e.type;
   const [kind, id] = (e.id || '').replace(/^snooze\./, '').split('.');
   if (type === 'open' && e.url) location.hash = e.url.replace(/^.*#/, '#');
-  if (type === 'done' && kind === 'task') db.col('tasks').update(id, { done: true, doneAt: Date.now() });
+  if (type === 'done' && kind === 'task') {
+    const t = (state.data.tasksAll || []).find(x => x.id === id);
+    if (t?.repeat) db.col('tasks').update(id, { lastDoneAt: Date.now(), due: ui.dayKey(ui.addDays(new Date(), 1)) });
+    else db.col('tasks').update(id, { done: true, doneAt: Date.now() });
+  }
   if (type === 'done' && kind === 'habit') db.col('habits').update(id, { ['log.' + ui.dayKey()]: true });
   if (type === 'intent') { state.pendingIntent = e; runIntent(); }
   if (type === 'snooze' && kind === 'task' && e.until) {
@@ -432,13 +468,21 @@ async function openApp(id, path) {
     const mod = await import(`/apps/${id}/index.js`);
     if (state.current !== entry) return;
     const res = (await mod.mount(host, ctx)) || {};
-    entry.unmount = res.unmount; entry.route = res.route;
+    entry.unmount = res.unmount; entry.route = res.route; entry.mod = mod; entry.ctx = ctx;
     if (path.length) entry.route?.(path);
   } catch (e) {
     console.error(e);
     host.innerHTML = '';
     ui.page(host, { title: app.name }).content.append(h('div.app-error', [h('p', `${app.name} couldn't open. The rest of your brain is fine.`), h('pre', String(e.stack || e))]));
   }
+}
+async function remount() {
+  const cur = state.current; if (!cur?.mod) return;
+  try { cur.unmount?.(); } catch {}
+  cur.host.innerHTML = '';
+  const res = (await cur.mod.mount(cur.host, { ...cur.ctx, path: cur.path })) || {};
+  cur.unmount = res.unmount; cur.route = res.route;
+  if (cur.path.length) cur.route?.(cur.path);
 }
 function closeApp() {
   const cur = state.current; if (!cur) return;
@@ -490,6 +534,13 @@ function edgeSwipe(win) {
 }
 
 /* ---------------- Updates ---------------- */
+async function whatsNew() {
+  const info = await workerStatus();
+  ui.sheet({ title: `What’s New in ${installedVersion}`, medium: true }).body.append(h('div.section', h('div.card', { style: { whiteSpace: 'pre-wrap', lineHeight: '1.45', fontSize: '.9375rem' } }, info?.notes || 'Improvements and fixes.')));
+}
+// Offline: a quiet heads-up that changes still save and will sync.
+window.addEventListener('offline', () => auth.currentUser && ui.toast('You’re offline. Changes save and sync later.', { icon: 'info', color: 'var(--orange)', ms: 3500 }));
+window.addEventListener('online', () => auth.currentUser && ui.toast('Back online', { ms: 1600 }));
 async function updateCheck() {
   if (!navigator.onLine) return;
   try {
@@ -504,7 +555,7 @@ window.addEventListener('brain:home-dirty', () => { state.homeDirty = true; });
 window.addEventListener('brain:update-status', e => setBadge('settings', e.detail.available ? 1 : 0));
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { lockedAt = Date.now(); return; }
-  updateCheck(); native.drainEvents(); notify.flush(); refreshEvents(); rainWatch();
+  checkNewDay(); state.renderBrief?.(); updateCheck(); native.drainEvents(); notify.flush(); refreshEvents(); rainWatch();
   if (lockedAt && Date.now() - lockedAt > 5 * 60e3 && auth.currentUser) faceLock();
 });
 
@@ -517,7 +568,7 @@ onAuthStateChanged(auth, user => {
     refreshEvents(); setInterval(refreshEvents, 10 * 60e3);
     faceLock();
     const just = sessionStorage.getItem('brain.justUpdated');
-    if (just) { sessionStorage.removeItem('brain.justUpdated'); recordUpdate(just); ui.toast(just === 'auto' ? `Updated to ${installedVersion} automatically` : `Updated to ${installedVersion}`); }
+    if (just) { sessionStorage.removeItem('brain.justUpdated'); recordUpdate(just); ui.toast(just === 'auto' ? `Updated to ${installedVersion} automatically` : `Updated to ${installedVersion}`, { action: 'What’s New', onAction: whatsNew, ms: 6000 }); }
     setTimeout(updateCheck, 1500); setTimeout(rainWatch, 4000); journalNudge(); runIntent();
   });
 });

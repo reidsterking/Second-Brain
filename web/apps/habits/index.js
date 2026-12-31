@@ -44,7 +44,7 @@ export function mount(el, ctx) {
       const big = h('button', { 'aria-label': (on ? 'Undo ' : 'Complete ') + hb.name, 'aria-pressed': String(on),
         style: { width: '52px', height: '52px', borderRadius: '26px', flex: 'none', display: 'grid', placeItems: 'center', color: '#fff', transition: 'transform .2s var(--ease), background .2s',
           background: on ? col : 'transparent', border: on ? '0' : `2.5px solid ${col}` },
-        onclick: e => { e.stopPropagation(); ui.haptic(on ? 'light' : 'success'); big.animate([{ transform: 'scale(.85)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.34,1.56,.64,1)' }); habits.update(hb.id, { ['log.' + today]: !on }); },
+        onclick: e => { e.stopPropagation(); ui.haptic(on ? 'light' : 'success'); big.animate([{ transform: 'scale(.85)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.34,1.56,.64,1)' }); habits.update(hb.id, { ['log.' + today]: !on }); if (!on) cheer(hb); },
         html: on ? ui.icons.check : '' });
       big.querySelector('svg')?.setAttribute('style', 'width:26px;height:26px');
       const dots = h('div', { style: { display: 'flex', gap: '6px', marginTop: '10px' } }, days.map(d => {
@@ -67,6 +67,13 @@ export function mount(el, ctx) {
     });
   }
 
+  // Small moments: a streak milestone, or the last habit of the day
+  function cheer(hb) {
+    const n = streak({ ...hb, log: { ...hb.log, [ui.dayKey()]: true } });
+    const others = all.filter(x => x.id !== hb.id && !x.log?.[ui.dayKey()] && !(x.perWeek && weekCount(x, weekStart(new Date())) >= x.perWeek)).length;
+    if ([7, 14, 30, 50, 100, 200, 365].includes(n) && !hb.perWeek) ui.toast(`${n}-day streak on ${hb.name}`, { icon: 'star', color: 'var(--orange)' });
+    else if (!others && all.length > 1) ui.toast('All habits done today', { icon: 'check', color: 'var(--green)' });
+  }
   function edit(hb = {}) {
     const name = ui.input(hb.name, { placeholder: 'e.g. Read 10 pages' });
     const cue = ui.input(hb.cue, { placeholder: 'Reminder message (optional)' });

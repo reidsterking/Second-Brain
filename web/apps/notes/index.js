@@ -77,7 +77,10 @@ export function mount(el, ctx) {
       body.focus(); save();
     };
 
-    p.content.append(h('div', { style: { color: 'var(--label2)', fontSize: '13px', textAlign: 'center', padding: '4px' } }, new Date(n.updatedAt || Date.now()).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })), title, body);
+    const stamp = h('div', { style: { color: 'var(--label2)', fontSize: '13px', textAlign: 'center', padding: '4px' } });
+    const words = () => { const wc = (body.value.match(/\S+/g) || []).length; stamp.textContent = new Date(n.updatedAt || Date.now()).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' }) + (wc ? ` · ${wc} word${wc === 1 ? '' : 's'}` : ''); };
+    body.addEventListener('input', ui.debounce(words, 300));
+    p.content.append(stamp, title, body); words();
     stopEditor = () => {
       save.flush();
       if (!title.value.trim() && !body.value.trim()) notes.remove(id); // discard empty notes

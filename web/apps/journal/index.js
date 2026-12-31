@@ -71,10 +71,12 @@ export function mount(el, ctx) {
     drawMood();
     const prompt = promptFor(day);
     const body = h('textarea.editor', { value: e.body || '', placeholder: prompt, style: { minHeight: '40vh', padding: '12px 16px' } });
-    body.oninput = save;
+    const wc = h('div', { style: { textAlign: 'right', color: 'var(--label-2)', fontSize: '.75rem', padding: '4px 20px 0' } });
+    const count = () => { const n = (body.value.match(/\S+/g) || []).length; wc.textContent = n ? `${n} word${n === 1 ? '' : 's'}` : ''; };
+    body.oninput = () => { save(); count(); }; count();
     const g = [0, 1, 2].map(i => { const x = ui.input((e.grateful || [])[i], { placeholder: `${i + 1}.` }); x.oninput = save; return x; });
     p.content.append(h('div.large-title', { style: { fontSize: '28px' } }, ui.parseDay(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
-      ui.section('Mood', [moodRow]), ui.section('Entry', [body]), ui.section('Grateful for', g.map(x => h('div.row', x))));
+      ui.section('Mood', [moodRow]), ui.section('Entry', [body]), wc, ui.section('Grateful for', g.map(x => h('div.row', x))));
     return () => save.flush();
   }
   let flush = null;
