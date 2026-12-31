@@ -12,7 +12,7 @@ their phone. Your job: make the change, ship it, and tell them to open **Setting
 - `web/sw.js` — runs the installed release from cache. A deploy **does not** change the phone until
   Reid installs it from Settings (or has Automatic Updates on). Only edit sw.js if the update system itself must change.
 - `ios/` — thin SwiftUI WKWebView shell. Only rebuilt for native changes (rare). Not needed for app changes.
-- Data: Firestore under `users/{uid}/<collection>`; rules in `firestore.rules` (each user can only reach their own folder).
+- Data: Firestore under `users/{uid}/<collection>`; rules in `firestore.rules` allow only Reid's account (UID pinned). New sign-ups are disabled in Firebase Auth.
 
 ## Add a new app
 1. `web/apps/<id>/index.js` exporting `mount(el, ctx)`; return `{ route?, unmount? }`.
