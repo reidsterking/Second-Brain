@@ -21,6 +21,8 @@ struct BrainWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        let bridge = context.coordinator.bridge
+        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "brain")
         // Required for service workers (offline + in-app updates) inside a WKWebView.
         config.limitsNavigationsToAppBoundDomains = true
         config.websiteDataStore = .default()
@@ -36,6 +38,7 @@ struct BrainWebView: UIViewRepresentable {
         if #available(iOS 16.4, *) { web.isInspectable = true }
         web.load(URLRequest(url: appURL))
         context.coordinator.web = web
+        bridge.web = web
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
             // Let the web app know it came back (it checks for updates on visibility change).
             web.evaluateJavaScript("document.dispatchEvent(new Event('visibilitychange'))")
@@ -45,8 +48,9 @@ struct BrainWebView: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         weak var web: WKWebView?
+        let bridge = Bridge()
 
         // Open anything outside the app (e.g. links in notes) in Safari.
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
