@@ -11,7 +11,7 @@ export async function registerWorker() {
 }
 function ask(msg, onProgress) {
   return new Promise(async (resolve, reject) => {
-    const reg = await navigator.serviceWorker?.ready;
+    const reg = await Promise.race([navigator.serviceWorker?.ready, new Promise(r => setTimeout(r, 5000))]);
     const sw = navigator.serviceWorker?.controller || reg?.active;
     if (!sw) return reject(new Error('Updates are not available in this browser.'));
     const ch = new MessageChannel();

@@ -3,8 +3,8 @@ const AREAS = ['Health', 'Career', 'Money', 'Relationships', 'Learning', 'Person
 export function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
   const goals = db.col('goals');
-  let all = [], openId = null, tab = 'active';
-  const unsub = goals.watch(list => { all = list; openId ? detail(openId) : list_(); }, { order: 'createdAt', dir: 'asc' });
+  let all = [], openId = ctx.path[0] || null, tab = 'active', loaded = false;
+  const unsub = goals.watch(list => { all = list; loaded = true; openId ? detail(openId) : list_(); }, { order: 'createdAt', dir: 'asc' });
   const pct = g => g.milestones?.length ? Math.round(100 * g.milestones.filter(m => m.done).length / g.milestones.length) : (g.progress || 0);
 
   function list_() {
@@ -23,7 +23,7 @@ export function mount(el, ctx) {
   }
   function detail(id) {
     openId = id;
-    const g = all.find(x => x.id === id); if (!g) { ctx.go(); return; }
+    const g = all.find(x => x.id === id); if (!g) { if (loaded) ctx.go(); return; }
     const p = ui.page(el, { title: g.title, back: () => ctx.go(), backLabel: 'Goals', large: false, actions: [{ label: 'Edit', onclick: () => edit(g) }] });
     const v = pct(g);
     p.content.append(h('div', { style: { padding: '20px 0' } }, h('div.ring', { style: { '--p': v, '--c': v >= 100 ? 'var(--green)' : 'var(--orange)' } }, h('div', [h('div', { style: { fontSize: '28px', fontWeight: 700 } }, v + '%'), h('div', { style: { fontSize: '12px', color: 'var(--label2)' } }, g.area || '')]))),

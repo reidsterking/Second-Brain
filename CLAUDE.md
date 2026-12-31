@@ -2,7 +2,7 @@
 
 Reid's personal "second brain": an iPhone-style home screen of mini-apps, hosted on Firebase
 (project `reids-brain-app`, https://reids-brain-app.web.app). Reid usually asks for changes from
-his phone. Your job: make the change, ship it, and tell him to open **Settings → Software Update**.
+their phone. Your job: make the change, ship it, and tell them to open **Settings → Software Update**.
 
 ## How it fits together
 - `web/` is the whole app: plain HTML/CSS/ES modules, **no build step, no framework**.
@@ -12,7 +12,7 @@ his phone. Your job: make the change, ship it, and tell him to open **Settings �
 - `web/sw.js` — runs the installed release from cache. A deploy **does not** change the phone until
   Reid installs it from Settings (or has Automatic Updates on). Only edit sw.js if the update system itself must change.
 - `ios/` — thin SwiftUI WKWebView shell. Only rebuilt for native changes (rare). Not needed for app changes.
-- Data: Firestore under `users/{uid}/<collection>`; rules in `firestore.rules` (owner only).
+- Data: Firestore under `users/{uid}/<collection>`; rules in `firestore.rules` (each user can only reach their own folder).
 
 ## Add a new app
 1. `web/apps/<id>/index.js` exporting `mount(el, ctx)`; return `{ route?, unmount? }`.

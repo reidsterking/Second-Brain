@@ -7,7 +7,7 @@ import { WALLPAPERS } from '/core/boot.js';
 export async function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
   const profile = db.meta('profile');
-  let prof = await profile.get();
+  let prof = {};
   let lastResult = null;
 
   function main() {
@@ -110,7 +110,8 @@ export async function mount(el, ctx) {
   const views = { update, wallpaper, profile: profileView, about };
   function route(path) { (views[path[0]] || main)(); }
   route(ctx.path);
-  return { route };
+  profile.get().then(p => { prof = p; if (!ctx.path[0] || ctx.path[0] === 'profile') route(ctx.path); });
+  return { route: p => { ctx.path = p; route(p); } };
 }
 const gear = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/></svg>';
 const wall = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg>';

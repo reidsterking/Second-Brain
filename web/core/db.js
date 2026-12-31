@@ -40,7 +40,7 @@ export const db = {
   meta(key) {
     const ref = () => doc(fs, base(), 'meta', key);
     return {
-      async get() { const s = await getDoc(ref()); return s.exists() ? s.data() : {}; },
+      async get() { try { const s = await getDoc(ref()); return s.exists() ? s.data() : {}; } catch { return {}; } }, // offline + uncached -> {}
       set(patch) { return setDoc(ref(), { ...patch, updatedAt: Date.now() }, { merge: true }); },
       watch(cb) { return onSnapshot(ref(), s => cb(s.exists() ? s.data() : {})); },
     };

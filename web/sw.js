@@ -57,7 +57,7 @@ async function installRelease(progress = () => {}) {
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
-    if (!(await getInstalled())) { try { await installRelease(); } catch (err) { /* first run online-only; retried later */ } }
+    if (!(await getInstalled())) { try { await installRelease(); } catch (err) { /* offline: boot.js finishes it on a later launch */ } }
     await self.skipWaiting();
   })());
 });

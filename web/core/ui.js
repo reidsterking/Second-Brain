@@ -148,4 +148,11 @@ export function ago(ts) {
   if (s < 86400 * 6) return new Date(ts).toLocaleDateString(undefined, { weekday: 'long' });
   return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
-export const debounce = (fn, ms = 400) => { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; d.flush = (...a) => { clearTimeout(t); fn(...a); }; return d; };
+// flush() saves only if a change is waiting; cancel() drops it (call before deleting).
+export const debounce = (fn, ms = 400) => {
+  let t = null;
+  const d = (...a) => { clearTimeout(t); t = setTimeout(() => { t = null; fn(...a); }, ms); };
+  d.flush = () => { if (t) { clearTimeout(t); t = null; fn(); } };
+  d.cancel = () => { clearTimeout(t); t = null; };
+  return d;
+};

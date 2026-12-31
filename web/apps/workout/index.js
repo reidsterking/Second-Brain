@@ -32,7 +32,7 @@ export function mount(el, ctx) {
     if (!w0) { ctx.go(); return; }
     const w = JSON.parse(JSON.stringify(w0)); editing = id;
     const save = ui.debounce(() => workouts.update(id, { name: w.name, day: w.day, exercises: w.exercises, notes: w.notes }), 500);
-    const p = ui.page(el, { title: w.name, back: () => ctx.go(), backLabel: 'Workout', large: false, actions: [{ icon: 'trash', aria: 'Delete', onclick: async () => { if (await ui.confirmDelete('this workout')) { editing = null; workouts.remove(id); ctx.go(); } } }] });
+    const p = ui.page(el, { title: w.name, back: () => ctx.go(), backLabel: 'Workout', large: false, actions: [{ icon: 'trash', aria: 'Delete', onclick: async () => { if (await ui.confirmDelete('this workout')) { save.cancel(); flush = null; editing = null; workouts.remove(id); ctx.go(); } } }] });
     const name = h('input.title-input', { value: w.name }); name.oninput = () => { w.name = name.value; save(); };
     const day = ui.input(w.day, { type: 'date', right: true }); day.onchange = () => { w.day = day.value; save(); };
     const host = h('div');

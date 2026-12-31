@@ -4,7 +4,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndP
 import { db } from './db.js';
 import * as ui from './ui.js';
 import { h } from './ui.js';
-import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion } from './updater.js';
+import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus } from './updater.js';
 
 const root = document.getElementById('root');
 const state = { registry: null, current: null, iconRect: null, badges: {}, unsubs: [] };
@@ -198,6 +198,8 @@ async function updateCheck() {
   if (!navigator.onLine) return;
   try {
     const reg = await loadRegistry();
+    // First install never finished (e.g. was offline): finish it quietly now.
+    if (navigator.serviceWorker?.controller && !(await workerStatus())) navigator.serviceWorker.controller.postMessage({ type: 'install' });
     const r = await checkForUpdate(reg.apps);
     setBadge('settings', r.available ? 1 : 0);
     if (r.available && autoUpdate.get() && !state.current) { ui.toast(`Installing update ${r.latest.version}…`); await installUpdate(); }
@@ -207,6 +209,7 @@ window.addEventListener('brain:update-status', e => setBadge('settings', e.detai
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updateCheck(); });
 
 /* ---------------- Start ---------------- */
+window.__brainBooted = true;
 onAuthStateChanged(auth, user => {
   if (!user) { state.board = null; state.current = null; state.unsubs.forEach(u => u()); lockScreen(); return; }
   homeScreen().then(() => {

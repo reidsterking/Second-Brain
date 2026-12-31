@@ -35,7 +35,7 @@ export function mount(el, ctx) {
     current = n;
     const p = ui.page(el, { title: '', back: () => ctx.go(), backLabel: 'Notes', large: false, actions: [
       { icon: 'pin', aria: 'Pin', onclick: () => { n.pinned = !n.pinned; notes.update(id, { pinned: n.pinned }); ui.toast(n.pinned ? 'Pinned' : 'Unpinned'); } },
-      { icon: 'trash', aria: 'Delete', onclick: async () => { if (await ui.confirmDelete('this note')) { current = null; notes.remove(id); ctx.go(); } } },
+      { icon: 'trash', aria: 'Delete', onclick: async () => { if (await ui.confirmDelete('this note')) { save.cancel(); stopEditor = null; current = null; notes.remove(id); ctx.go(); } } },
     ] });
     const title = h('input.title-input', { value: n.title || '', placeholder: 'Title' });
     const body = h('textarea.editor', { value: n.body || '', placeholder: 'Start writing…' });

@@ -16,5 +16,21 @@
 <body>
   <div id="root"></div>
   <script type="module" src="/core/boot.js"></script>
+  <script>
+    // Safety net: if a release ever fails to start, offer a one-tap repair that reinstalls from the server.
+    setTimeout(function () {
+      if (window.__brainBooted) return;
+      var b = document.createElement('button');
+      b.textContent = 'Brain didn\u2019t start. Tap to repair.';
+      b.style.cssText = 'position:fixed;left:24px;right:24px;bottom:80px;padding:16px;border-radius:14px;border:0;background:#fff;color:#111;font:600 17px -apple-system,system-ui;z-index:999';
+      b.onclick = async function () {
+        b.textContent = 'Repairing\u2026';
+        try { (await navigator.serviceWorker.getRegistrations()).forEach(function (r) { r.unregister(); }); } catch (e) {}
+        try { (await caches.keys()).forEach(function (k) { caches.delete(k); }); } catch (e) {}
+        setTimeout(function () { location.reload(); }, 500);
+      };
+      document.body.appendChild(b);
+    }, 15000);
+  </script>
 </body>
 </html>

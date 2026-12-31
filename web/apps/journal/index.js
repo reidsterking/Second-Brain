@@ -34,7 +34,7 @@ export function mount(el, ctx) {
   async function open(day) {
     editing = day;
     const e = all.find(x => x.id === day) || (await journal.get(day)) || { day, mood: null, body: '', grateful: ['', '', ''] };
-    const p = ui.page(el, { title: ui.relDay(day), back: () => ctx.go(), backLabel: 'Journal', large: false, actions: e.id ? [{ icon: 'trash', aria: 'Delete', onclick: async () => { if (await ui.confirmDelete('this entry')) { editing = null; journal.remove(day); ctx.go(); } } }] : [] });
+    const p = ui.page(el, { title: ui.relDay(day), back: () => ctx.go(), backLabel: 'Journal', large: false, actions: e.id ? [{ icon: 'trash', aria: 'Delete', onclick: async () => { if (await ui.confirmDelete('this entry')) { save.cancel(); flush = null; editing = null; journal.remove(day); ctx.go(); } } }] : [] });
     let mood = e.mood;
     const save = ui.debounce(() => journal.set(day, { day, mood, body: body.value, grateful: g.map(x => x.value) }), 600);
     const moodRow = h('div', { style: { display: 'flex', gap: '6px', padding: '10px 12px' } });
