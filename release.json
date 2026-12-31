@@ -1,4 +1,4 @@
 {
-  "version": "2.5.1",
-  "notes": "Polished icons.\n\n• New icons for Today (a sunrise), Habits (a streak flame) and Settings (a proper gear), so no two apps look alike.\n• A cleaner Money icon.\n• The Brain app icon is now blue to teal, with no purple left anywhere."
+  "version": "2.6.0",
+  "notes": "Ask Brain: search and the Assistant are now one.\n\n• The bar above the dock does both. Type to search every app, or press Go to ask Brain a question, add a reminder, a task or a note.\n• Quick picks when it opens: What’s on today, How did I sleep, Remind me, Add a task.\n• Your conversation and Claude check-ins are one tap away."
 }

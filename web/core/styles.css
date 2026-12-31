@@ -98,9 +98,17 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .dock { margin: 0 12px calc(var(--safe-b) + 6px); padding: 14px 6px; border-radius: 34px; }
 .dock .grid { row-gap: 0; }
 .dock .icon .name { display: none; }
-.search-pill { margin: 0 auto 12px; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 17px;
-  color: #fff; font-size: .9375rem; font-weight: 500; }
-.search-pill svg { width: 15px; height: 15px; }
+/* Ask Brain bar: one field for search and the Assistant, floating above the dock */
+.ask-bar { margin: 0 20px 12px; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-radius: 24px;
+  color: rgba(255,255,255,.72); font-size: 1.0625rem; text-align: left; transition: transform .2s cubic-bezier(.32,.72,0,1); }
+.ask-bar:active { transform: scale(.97); }
+.ask-bar .ask-ph { flex: 1; }
+.ask-ico { display: inline-flex; color: #5ee7df; }
+.ask-ico svg { width: 20px; height: 20px; }
+.ask-ico.dim { color: rgba(255,255,255,.55); }
+.ask-ico.dim svg { width: 17px; height: 17px; }
+.search.ask .ask-ico { color: var(--tint); }
+.search.ask .ask-ico svg { width: 18px; height: 18px; }
 
 /* Home widgets: content layer, so a standard material (thick blur), not Liquid Glass */
 .widget { grid-column: span 4; width: 100%; border-radius: 24px; padding: 16px 16px 14px; color: #fff; text-align: left; position: relative; overflow: hidden;

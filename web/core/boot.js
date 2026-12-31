@@ -127,7 +127,7 @@ async function homeScreen() {
     dots.append(h('i' + (p === 0 ? '.on' : '')));
   }
   pages.addEventListener('scroll', () => { const i = Math.round(pages.scrollLeft / pages.clientWidth); [...dots.children].forEach((d, j) => d.classList.toggle('on', i === j)); }, { passive: true });
-  const search = h('button.search-pill.glass.on-dark', { onclick: openSearch }, [h('span', { html: icons.search, style: { display: 'contents' } }), 'Search']);
+  const search = h('button.ask-bar.glass.on-dark', { onclick: () => openAsk(), 'aria-label': 'Ask or search Brain' }, [h('span.ask-ico', { html: icons.sparkle }), h('span.ask-ph', 'Ask or search'), h('span.ask-ico.dim', { html: icons.search })]);
   const dock = h('div.dock.glass.on-dark', h('div.grid', reg.dock.map(id => reg.apps.find(a => a.id === id)).filter(Boolean).map(appIcon)));
   const board = h('div.springboard', [pages, pageCount > 1 ? dots : null, search, dock]);
   root.append(wallEl(), board);
@@ -137,14 +137,17 @@ async function homeScreen() {
   route();
 }
 
-/* Global search across every app's data */
-async function openSearch() {
-  const s = ui.sheet({ title: 'Search', medium: false });
-  const input = h('input', { placeholder: 'Notes, tasks, people, anything', enterkeyhint: 'search', 'aria-label': 'Search' });
+/* Ask Brain: one bar for search and the Assistant. Typing searches every app; Return (or the top row) asks Brain. */
+async function openAsk(prefill = '') {
+  const s = ui.sheet({ title: 'Ask Brain', medium: false });
+  const input = h('input', { placeholder: 'Ask anything, or search your Brain', enterkeyhint: 'go', 'aria-label': 'Ask or search', value: prefill });
   const results = h('div');
-  s.body.append(h('div.search', [h('span', { html: icons.search, style: { display: 'contents' } }), input]), results);
+  s.body.append(h('div.search.ask', [h('span.ask-ico', { html: icons.sparkle }), input]), results);
   setTimeout(() => input.focus(), 300);
   const reg = await loadRegistry();
+  const aColor = reg.apps.find(a => a.id === 'assistant')?.color || '#00a5a8';
+  const ask = q => { q = q.trim(); if (!q) return; sessionStorage.setItem('assistant.ask', q); s.close(); location.hash = '#/assistant'; };
+  const fill = t => { input.value = t; input.focus(); run(); };
   const sources = [
     ['notes', n => [n.title || (n.body || '').split('\n')[0], n.body], n => `#/notes/${n.id}`],
     ['tasks', t => [t.title, t.notes], () => '#/tasks'],
@@ -155,20 +158,34 @@ async function openSearch() {
     ['watchlist', w => [w.title, w.kind], () => '#/watchlist'],
   ];
   const cache = {};
-  await Promise.all(sources.map(async ([c]) => { try { cache[c] = await db.col(c).list({ order: null, max: 500 }); } catch { cache[c] = []; } }));
-  const run = () => {
-    const q = input.value.trim().toLowerCase(); results.innerHTML = '';
-    if (!q) return;
-    let any = false;
+  const loaded = Promise.all(sources.map(async ([c]) => { try { cache[c] = await db.col(c).list({ order: null, max: 500 }); } catch { cache[c] = []; } }));
+  const idle = () => {
+    results.append(h('div.chips', [
+      ['What’s on today?', () => ask('What’s on today?')],
+      ['How did I sleep?', () => ask('How did I sleep?')],
+      ['Remind me to…', () => fill('Remind me to ')],
+      ['Add a task…', () => fill('Task: ')],
+      ['Make my tasks clearer', () => ask('Make my tasks clearer')],
+    ].map(([t, f]) => h('button.chip', { onclick: f }, t))));
+    results.append(ui.section(null, [ui.row({ left: ui.glyph(aColor, 'sparkle'), title: 'Conversation', sub: 'Messages from Brain and your Claude check-ins', chevron: true, onclick: () => { s.close(); location.hash = '#/assistant'; } })]));
+  };
+  const run = async () => {
+    const raw = input.value.trim(), q = raw.toLowerCase(); results.innerHTML = '';
+    if (!q) return idle();
+    results.append(ui.section(null, [ui.row({ left: ui.glyph(aColor, 'sparkle'), title: `Ask Brain “${raw}”`, sub: 'Get an answer, or make it a task, reminder or note', onclick: () => ask(raw) })]));
+    const apps = reg.apps.filter(a => a.name.toLowerCase().includes(q)).slice(0, 4);
+    if (apps.length) results.append(ui.section('Apps', apps.map(a => ui.row({ left: ui.glyph(a.color, `<img src="${iconSrc(a.id)}" alt="">`), title: a.name, chevron: true, onclick: () => { s.close(); location.hash = '#/' + a.id; } }))));
+    await loaded; if (input.value.trim().toLowerCase() !== q) return;
     for (const [c, fields, link] of sources) {
       const app = reg.apps.find(a => a.id === c); if (!app) continue;
       const hits = cache[c].filter(x => fields(x).filter(Boolean).join(' ').toLowerCase().includes(q)).slice(0, 6);
-      if (!hits.length) continue; any = true;
+      if (!hits.length) continue;
       results.append(ui.section(app.name, hits.map(x => { const [t, sub] = fields(x); return ui.row({ left: ui.glyph(app.color, `<img src="${iconSrc(c)}" alt="">`), title: t || 'Untitled', sub: sub ? String(sub).slice(0, 120) : null, chevron: true, onclick: () => { s.close(); location.hash = link(x); } }); })));
     }
-    if (!any) results.append(ui.empty('No results', `Nothing matches “${input.value.trim()}”.`));
   };
   input.addEventListener('input', ui.debounce(run, 120));
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(input.value); } });
+  run();
 }
 
 /* Live data for badges, the brief, and notifications */
