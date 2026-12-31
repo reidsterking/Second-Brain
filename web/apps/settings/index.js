@@ -70,12 +70,17 @@ export async function mount(el, ctx) {
 
   function wallpaper() {
     const p = ui.page(el, { title: 'Wallpaper', back: () => ctx.go(), backLabel: 'Settings', large: false });
-    const cur = +localStorage.getItem('brain.wallpaper') || 0;
-    const grid = h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', padding: '16px' } },
-      WALLPAPERS.map((w, i) => h('button', { onclick: () => { localStorage.setItem('brain.wallpaper', i); document.querySelectorAll('.wallpaper').forEach(x => x.style.background = w); wallpaper(); },
-        style: { aspectRatio: '9/19', borderRadius: '14px', background: w, outline: i === cur ? '3px solid var(--tint)' : 'none', outlineOffset: '2px' } })));
-    p.content.append(grid);
+    const raw = localStorage.getItem('brain.wallpaper');
+    const cur = raw && isNaN(+raw) ? raw : 'auto';
+    const grid = h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px', padding: '8px 16px 16px' } },
+      WALLPAPERS.map(([id, label]) => h('button', { 'aria-label': label, 'aria-pressed': String(id === cur), style: { display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' },
+        onclick: () => { localStorage.setItem('brain.wallpaper', id); window.dispatchEvent(new Event('brain:wallpaper')); ui.haptic('selection'); wallpaper(); } }, [
+        h('div', { style: { position: 'relative', width: '100%', aspectRatio: '9/19', borderRadius: '16px', overflow: 'hidden', outline: id === cur ? '3px solid var(--accent)' : 'none', outlineOffset: '2px' } },
+          h('div.wallpaper', { 'data-phase': id === 'auto' ? phaseNow() : id, style: { inset: '0' } })),
+        h('span', { style: { fontSize: '.8125rem', color: id === cur ? 'var(--label)' : 'var(--label-2)', fontWeight: id === cur ? '600' : '400' } }, label)])));
+    p.content.append(grid, h('div.section', h('div.foot', 'Follows Your Day moves from dawn to night colors as the day goes on.')));
   }
+  function phaseNow() { const hr = new Date().getHours(); return hr >= 5 && hr < 8 ? 'dawn' : hr >= 8 && hr < 17 ? 'day' : hr >= 17 && hr < 20 ? 'dusk' : 'night'; }
 
   function profileView() {
     const p = ui.page(el, { title: 'Profile & Targets', back: () => ctx.go(), backLabel: 'Settings', large: false });

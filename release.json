@@ -1,4 +1,4 @@
 {
-  "version": "1.0.4",
-  "notes": "Your brain is now private to you: the lock screen no longer offers new accounts. (Also the first update shipped straight from GitHub.)"
+  "version": "2.0.0",
+  "notes": "Brain 2.0, part one: a fresh, premium look.\n\n• Home now greets you with a summary of your day, and the wallpaper follows the time of day (pick a fixed one in Settings → Wallpaper).\n• Search everything from the Home screen.\n• Smoother everywhere: apps zoom from their icon, screens slide, swipe from the left edge to go back, drag panels down to close.\n• Today has rings for tasks, habits and calories.\n• Tasks are now reminders too: type “call mom tomorrow at 5pm” or “vitamins every day at 8am” and your iPhone will notify you, even with Brain closed.\n• Swipe a task to flag or delete it, with Undo.\n\nMore redesigned apps are on the way."
 }
