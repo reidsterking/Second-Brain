@@ -123,8 +123,8 @@ export async function mount(el, ctx) {
         const prev = all.find(x => x.id !== id && (x.exercises || []).some(e => e.name === ex.name));
         const prevSets = prev?.exercises.find(e => e.name === ex.name)?.sets;
         const rows = ex.sets.map((s, j) => {
-          const reps = h('input.inline', { type: 'number', inputmode: 'numeric', value: s.reps ?? '', placeholder: prevSets?.[j]?.reps ?? (s.hint ? s.hint.split('×')[1] : 'reps'), style: 'text-align:center' });
-          const wt = h('input.inline', { type: 'number', inputmode: 'decimal', value: s.weight ?? '', placeholder: prevSets?.[j]?.weight ?? (s.hint ? s.hint.split('×')[0] : 'lb'), style: 'text-align:center' });
+          const reps = h('input.inline', { type: 'number', inputmode: 'numeric', onfocus: e => setTimeout(() => e.target.select(), 0), value: s.reps ?? '', placeholder: prevSets?.[j]?.reps ?? (s.hint ? s.hint.split('×')[1] : 'reps'), style: 'text-align:center' });
+          const wt = h('input.inline', { type: 'number', inputmode: 'decimal', onfocus: e => setTimeout(() => e.target.select(), 0), value: s.weight ?? '', placeholder: prevSets?.[j]?.weight ?? (s.hint ? s.hint.split('×')[0] : 'lb'), style: 'text-align:center' });
           reps.oninput = () => { s.reps = reps.value; save(); }; wt.oninput = () => { s.weight = wt.value; save(); };
           const tick = h('button', { 'aria-label': s.done ? 'Set done' : 'Mark set done and start rest', 'aria-pressed': String(!!s.done), html: ui.icons.check,
             style: { width: '30px', height: '30px', borderRadius: '15px', flex: 'none', display: 'grid', placeItems: 'center', padding: '6px', background: s.done ? 'var(--green)' : 'var(--fill-2)', color: s.done ? '#fff' : 'var(--label-3)' },

@@ -355,3 +355,8 @@ input.title-input { width: 100%; border: 0; outline: none; background: none; fon
   .widget { color: var(--label); }
 }
 html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+
+/* 2.8.5: long words (links, pasted text) wrap instead of pushing the screen sideways */
+.large-title, .row .title, .row .sub, .card, .island span, .s-body { overflow-wrap: anywhere; }
+/* Numbers line up in lists (money, calories, sets) */
+.row .detail, .num { font-variant-numeric: tabular-nums; }

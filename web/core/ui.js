@@ -43,6 +43,7 @@ export const icons = {
   gift: I('<rect x="4" y="8.5" width="16" height="4" rx="1"/><path d="M5.5 12.5V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6.5M12 8.5V20M12 8.5C10.5 5 7.5 4.6 7 6.3S9 8.5 12 8.5zM12 8.5c1.5-3.5 4.5-3.9 5-2.2S15 8.5 12 8.5z"/>'),
   timer: I('<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V10M10 3.5h4M18.5 7l1.2-1.2"/>'),
   repeat: I('<path d="M4.5 11V9.5a3 3 0 0 1 3-3h11M15.5 3.5l3 3-3 3M19.5 13v1.5a3 3 0 0 1-3 3h-11M8.5 20.5l-3-3 3-3"/>'),
+  cloud: I('<path d="M7.5 18.5h9.25a4.25 4.25 0 0 0 .6-8.46A6 6 0 0 0 5.9 9.6 4.5 4.5 0 0 0 7.5 18.5z"/>'),
   sparkle: I('<path d="M12 3.5l1.6 4.4a3 3 0 0 0 1.8 1.8l4.4 1.6-4.4 1.6a3 3 0 0 0-1.8 1.8L12 19.1l-1.6-4.4a3 3 0 0 0-1.8-1.8L4.2 11.3l4.4-1.6a3 3 0 0 0 1.8-1.8z"/><path d="M19 3v3M17.5 4.5h3"/>'),
   send: I('<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>', 'stroke-width="2.4"'),
   mic: I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
@@ -296,7 +297,7 @@ export function swipe(rowNode, acts) {
 
 /* ---- Field rows for forms ---- */
 export function field(label, input) { return h('label.row', [h('span.title', { style: { flex: 'none', minWidth: '104px' } }, label), input]); }
-export function input(value, attrs = {}) { const { right, type, ...rest } = attrs; const el = h('input.inline' + (right ? '.right' : ''), { value: value ?? '', ...rest }); if (type) el.type = type; return el; }
+export function input(value, attrs = {}) { const { right, type, ...rest } = attrs; const el = h('input.inline' + (right ? '.right' : ''), { value: value ?? '', ...rest }); if (type === 'number') el.addEventListener('focus', () => setTimeout(() => el.select(), 0)); if (type) el.type = type; return el; }
 export function textarea(value, attrs = {}) { return h('textarea.inline', { value: value ?? '', rows: 4, ...attrs }); }
 
 /* ---- Dates ---- */

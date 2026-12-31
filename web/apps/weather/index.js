@@ -10,6 +10,7 @@ export async function fetchWeather(loc, unit = 'F') {
   const w = await r.json();
   localStorage.setItem('brain.weather', JSON.stringify({ temp: w.current.temperature_2m, cond: cond(w.current.weather_code), place: loc.place, at: Date.now(),
     hi: w.daily.temperature_2m_max[0], lo: w.daily.temperature_2m_min[0] }));
+  try { localStorage.setItem('brain.weather.full', JSON.stringify({ at: Date.now(), lat: loc.lat, lon: loc.lon, unit, w })); } catch {}
   return w;
 }
 /** The next rain (50%+ chance) in the coming 12 hours, between 6 AM and 10 PM: { at: Date, chance } or null. */
@@ -33,15 +34,22 @@ export async function mount(el, ctx) {
     if (!loc.lat) return pick();
     const p = ui.page(el, { title: loc.place || 'Weather', large: false, actions: [{ label: 'Change', onclick: pick }] });
     p.content.append(h('div.empty', 'Loading…'));
-    let w; try { w = await fetchWeather(loc, prof.unit); } catch (e) { p.content.innerHTML = ''; p.content.append(ui.empty('Weather unavailable', navigator.onLine ? e.message : 'You are offline.')); return; }
+    // No signal? Show the last forecast we got (up to two days old) and say when it's from.
+    let w, stale = null;
+    try { w = await fetchWeather(loc, prof.unit); } catch (e) {
+      const c = JSON.parse(localStorage.getItem('brain.weather.full') || 'null');
+      if (c && c.lat === loc.lat && c.lon === loc.lon && Date.now() - c.at < 2 * 864e5) { w = c.w; stale = c.at; }
+      else { p.content.innerHTML = ''; p.content.append(ui.empty('Weather unavailable', navigator.onLine ? 'Couldn’t reach the forecast. Try again in a minute.' : 'You’re offline. Weather comes back when you’re connected.', 'cloud')); return; }
+    }
     p.content.innerHTML = '';
+    if (stale) p.content.append(h('div', { style: { textAlign: 'center', color: 'var(--label-2)', fontSize: '.8125rem', paddingTop: '8px' } }, `Offline · Updated ${ui.ago(stale).replace(/^Just/, "just")}`));
     const c = w.current;
     p.content.append(h('div', { style: { textAlign: 'center', padding: '18px 0 26px' } }, [
       h('div', { style: { fontSize: '28px' } }, loc.place),
       h('div', { style: { fontSize: '96px', fontWeight: 200, lineHeight: 1 } }, Math.round(c.temperature_2m) + '°'),
       h('div', { style: { fontSize: '20px', color: 'var(--label2)' } }, cond(c.weather_code)),
       h('div', { style: { fontSize: '17px', marginTop: '4px' } }, `H:${Math.round(w.daily.temperature_2m_max[0])}°  L:${Math.round(w.daily.temperature_2m_min[0])}°`)]));
-    const now = new Date(); const start = w.hourly.time.findIndex(t => new Date(t) >= new Date(now.getTime() - 3600e3));
+    const now = new Date(); const start = Math.max(0, w.hourly.time.findIndex(t => new Date(t) >= new Date(now.getTime() - 3600e3)));
     const hours = w.hourly.time.slice(start, start + 24).map((t, i) => h('div', { style: { minWidth: '52px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '15px' } }, [
       h('span', { style: { color: 'var(--label2)', fontSize: '13px', fontWeight: 600 } }, i === 0 ? 'Now' : new Date(t).toLocaleTimeString([], { hour: 'numeric' })),
       h('span', { style: { fontSize: '12px', color: 'var(--teal)', minHeight: '15px' } }, w.hourly.precipitation_probability[start + i] >= 20 ? w.hourly.precipitation_probability[start + i] + '%' : ''),

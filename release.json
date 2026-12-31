@@ -1,4 +1,4 @@
 {
-  "version": "2.8.4",
-  "notes": "Two small things.\n\n• Deleting something in Food, Money or Watchlist now gives you a moment to Undo, like Tasks and Inbox already did.\n• Tap the bar at the top of any screen to jump back to the top, like tapping the clock on an iPhone."
+  "version": "2.8.5",
+  "notes": "A few more small things.\n\n• Weather works without signal: it shows the last forecast it got and says when it's from.\n• Tapping a number box (calories, budgets, workout reps and weight) selects what's there, so you can type the new number without deleting the old one first.\n• Long links or words wrap neatly instead of pushing the screen sideways.\n• Numbers in lists line up in neat columns."
 }
