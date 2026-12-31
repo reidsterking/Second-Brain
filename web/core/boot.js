@@ -165,6 +165,7 @@ async function openAsk(prefill = '') {
       ['How did I sleep?', () => ask('How did I sleep?')],
       ['Remind me to…', () => fill('Remind me to ')],
       ['Add a task…', () => fill('Task: ')],
+      ['Add a habit…', () => fill('Add a habit: ')],
       ['Make my tasks clearer', () => ask('Make my tasks clearer')],
     ].map(([t, f]) => h('button.chip', { onclick: f }, t))));
     results.append(ui.section(null, [ui.row({ left: ui.glyph(aColor, 'sparkle'), title: 'Conversation', sub: 'Messages from Brain and your Claude check-ins', chevron: true, onclick: () => { s.close(); location.hash = '#/assistant'; } })]));

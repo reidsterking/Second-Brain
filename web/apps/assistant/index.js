@@ -118,8 +118,18 @@ export async function mount(el, ctx) {
       if (r.at || r.repeat) return makeTask(it.title, r);
       pending = it; return say('I didn’t catch a time. Try “tomorrow at 9” or “in 2 hours”.', { chips: whenChips() });
     }
+    if (pending?.kind === 'habitTime') {
+      const it = pending; pending = null;
+      if (/^(no|none|no reminder|skip|never ?mind)/.test(low)) return makeHabit(it.name, []);
+      const { times } = habitTimes(t);
+      if (times.length) return makeHabit(it.name, times);
+      pending = it; return say('I didn’t catch a time. Try “morning”, “night” or “7:30 am”.', { chips: habitChips() });
+    }
+    if (pending?.kind === 'habitName') { pending = null; return habitFrom('add a habit ' + t); }
     pending = null;
     let m;
+    // Habits: "add a habit: brush my teeth, morning and night", "track flossing every night as a habit"
+    if (/\bhabits?\b/.test(low) && /\b(add|make|create|start|set ?up|track|new|build|want)\b/.test(low)) return habitFrom(t);
     if ((m = t.match(/^(?:please\s+)?(?:remind me|set a reminder|reminder)(?:\s+(?:to|about))?\s+(.+)/i))) return taskFrom(m[1], true);
     if ((m = t.match(/^(?:add|new|create)?\s*(?:a\s+)?(?:task|to-?do)s?[:\s]+(.+)/i))) return taskFrom(m[1], false);
     if ((m = t.match(/^(?:note|add a note|new note|write down|jot down|remember that)[:\s]+(.+)/i))) return makeNote(m[1]);
@@ -129,12 +139,54 @@ export async function mount(el, ctx) {
     if (aiState !== 'available') aiState = await ai.status();
     if (aiState !== 'available') return say('I can set reminders, save notes, sum up your day, and tell you how you slept. For other questions, turn on Apple Intelligence in iPhone Settings.', { chips: STARTERS.slice(0, 2) });
     // Let the on-device model sort out what was meant
-    const cls = await ai.json(`Message: "${t}"`, { instructions: 'Classify a message sent to a personal assistant app. intent is "task" if the person wants to do or be reminded of something, "note" if they want something saved, otherwise "question". For task or note, title is a short clear title. when is any time phrase they used, or "".', example: { intent: 'task', title: 'Call the dentist', when: 'friday at 9' } }).catch(() => null);
+    const cls = await ai.json(`Message: "${t}"`, { instructions: 'Classify a message sent to a personal assistant app. intent is "habit" if they want to build or track something they do every day, "task" if the person wants to do or be reminded of something once, "note" if they want something saved, otherwise "question". For task or note, title is a short clear title. when is any time phrase they used, or "".', example: { intent: 'task', title: 'Call the dentist', when: 'friday at 9' } }).catch(() => null);
+    if (cls?.intent === 'habit' && cls.title) return habitFrom(`add a habit ${cls.title} ${cls.when || ''}`);
     if (cls?.intent === 'task' && cls.title) return taskFrom(`${cls.title} ${cls.when || ''}`.trim(), /remind/.test(low));
     if (cls?.intent === 'note' && cls.title) return makeNote(t);
     const context = await snapshot();
     const answer = await ai.text(`About me right now:\n${context}\n\nMy message: ${t}`, { instructions: 'You are Brain, a personal assistant inside the user’s own app. Answer in 1 to 4 short sentences, warm and practical. Use only the facts given; if you don’t know, say so. You cannot browse the web.' });
     return msgs.addLocal({ role: 'assistant', text: answer.trim(), source: 'device' });
+  }
+
+  // ---- Habits ----
+  const SLOTS = { morning: [8, 0], afternoon: [13, 0], evening: [19, 0], night: [21, 30], bedtime: [21, 30] };
+  const habitChips = () => ['Morning', 'Night', 'Morning and night', 'No reminder'];
+  function habitTimes(text) {
+    const low = text.toLowerCase(), times = [], seen = new Set();
+    const push = (hour, minute) => { const k = hour * 60 + minute; if (!seen.has(k)) { seen.add(k); times.push({ hour, minute }); } };
+    for (const m of low.matchAll(/\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])/g)) {
+      let hr = +m[1] % 12; if (m[3][0] === 'p') hr += 12; push(hr, +(m[2] || 0));
+    }
+    for (const m of low.matchAll(/\b(morning|afternoon|evening|night|bedtime|before bed)s?\b/g)) { const [hr, mi] = SLOTS[m[1] === 'before bed' ? 'bedtime' : m[1]]; push(hr, mi); }
+    if (!times.length && /\b(twice a day|twice daily|two times a day)\b/.test(low)) { push(8, 0); push(21, 30); }
+    return { times: times.sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute)) };
+  }
+  function habitFrom(t) {
+    let body = t.trim(), m;
+    if ((m = body.match(/^(?:please\s+)?(?:add|make|track|set up)\s+(.+?)\s+as\s+(?:a\s+)?(?:new\s+)?(?:daily\s+)?habit\b(.*)$/i))) body = m[1] + ' ' + m[2];
+    else body = body.replace(/^.*?\bhabits?\b(?:\s+(?:of|to|for|called|named))?[\s:.,!-]*/i, '');
+    const { times } = habitTimes(body);
+    let name = body.split(/[,.;!?]|\s+(?:and|—|-)\s+/)[0]
+      .replace(/\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)(?![a-z])/gi, '')
+      .replace(/\b(?:every|each|in the|at|before|after|one in the|once in the)?\s*(?:morning|afternoon|evening|night|bedtime|bed)s?\b/gi, '')
+      .replace(/\b(?:once|twice|daily|every day|each day|a day)\b/gi, '')
+      .replace(/\s+(?:at|in|on|and|every|each)\s*$/i, '').replace(/\s+/g, ' ').trim();
+    name = cap(name);
+    if (!name) { pending = { kind: 'habitName' }; return say('What habit should I add?'); }
+    if (!times.length) { pending = { kind: 'habitTime', name }; return say(`When should I remind you to do “${name}”?`, { chips: habitChips() }); }
+    return makeHabit(name, times);
+  }
+  async function makeHabit(name, times) {
+    const hs = db.col('habits'), list = await hs.list({ order: null }).catch(() => []);
+    const dup = list.find(x => !x.archived && x.name.toLowerCase() === name.toLowerCase());
+    const colors = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#a2845e', '#ff6482'];
+    if (dup) { hs.update(dup.id, { remind: times }); }
+    else hs.addLocal({ name, color: colors[list.length % colors.length], cue: '', remind: times, log: {}, archived: false });
+    if (times.length) { try { const st = await native.notifications.status(); if (!st?.authorized) await native.notifications.request(); } catch {} }
+    ui.haptic('success');
+    const at = times.map(x => ui.timeStr(new Date(2000, 0, 1, x.hour, x.minute).getTime()));
+    const when = at.length ? ` I’ll remind you every day at ${at.length > 1 ? at.slice(0, -1).join(', ') + ' and ' + at[at.length - 1] : at[0]}.` : '';
+    return say(`${dup ? 'Updated' : 'Added'} the habit “${name}”.${when} You can change the times in Habits.`, { ref: { url: '#/habits', label: 'Open Habits' } });
   }
 
   const whenChips = () => ['In 1 hour', 'Tonight at 8', 'Tomorrow at 9 AM', 'No reminder'];
