@@ -1,6 +1,7 @@
 // Goals: goals { title, why, area, target: 'YYYY-MM-DD', progress 0-100, milestones: [{text, done}], status: 'active'|'done',
 //                habitIds?: [id], reviews?: [{ at, pct, note }] }   tasks { goal?: goalId } link a task to a goal.
 // Progress = the average of what's there: milestones done, linked tasks done, and linked habits' last 30 days.
+import { goalPct, habitRate30 } from '/core/progress.js';
 const AREAS = ['Health', 'Career', 'Money', 'Relationships', 'Learning', 'Personal'];
 export function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
@@ -10,15 +11,9 @@ export function mount(el, ctx) {
   const refresh = ui.debounce(() => { if (!loaded) return; openId === 'review' ? review() : openId ? detail(openId) : list_(); }, 50);
   let all = [], openId = ctx.path[0] || null, tab = 'active', loaded = false;
   const unsub = goals.watch(list => { all = list; loaded = true; refresh(); }, { order: 'createdAt', dir: 'asc' });
-  const hRate = hb => { let n = 0; for (let i = 0; i < 30; i++) if (hb.log?.[ui.dayKey(ui.addDays(new Date(), -i))]) n++; return Math.min(1, n / (hb.perWeek ? Math.round(30 / 7 * hb.perWeek) : 30)); };
+  const hRate = habitRate30;
   const linkedTasks = g => tasks.filter(t => t.goal === g.id), linkedHabits = g => habits.filter(x => (g.habitIds || []).includes(x.id));
-  const pct = g => {
-    const parts = [];
-    if (g.milestones?.length) parts.push(g.milestones.filter(m => m.done).length / g.milestones.length);
-    const ts = linkedTasks(g); if (ts.length) parts.push(ts.filter(t => t.done).length / ts.length);
-    const hs = linkedHabits(g); if (hs.length) parts.push(hs.reduce((s, x) => s + hRate(x), 0) / hs.length);
-    return parts.length ? Math.round(100 * parts.reduce((a, b) => a + b, 0) / parts.length) : (g.progress || 0);
-  };
+  const pct = g => goalPct(g, tasks, habits);
 
   function list_() {
     openId = null;

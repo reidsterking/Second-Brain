@@ -74,7 +74,7 @@ export function mount(el, ctx) {
         const due = all.filter(overdue);
         if (due.length) list.append(ui.section('Reach Out', due.map(x => ui.row({ left: avatar(x), title: x.name, sub: x.lastContact ? `Last talked ${ui.ago(x.lastContact)}` : 'No catch-up logged yet', chevron: true, onclick: () => ctx.go(x.id) })), 'You asked Brain to nudge you to keep in touch with these people.'));
       }
-      list.append(ui.section(q ? `${shown.length} Result${shown.length === 1 ? '' : 's'}` : 'Everyone', shown.map(x => ui.row({ left: avatar(x), title: x.name, sub: x.relation || null, chevron: true, onclick: () => ctx.go(x.id) }))));
+      list.append(ui.section(q ? `${shown.length} Result${shown.length === 1 ? '' : 's'}` : 'Everyone', shown.map(x => ui.row({ left: avatar(x), title: x.name, sub: [x.relation, x.lastContact ? `Talked ${ui.ago(x.lastContact)}` : null].filter(Boolean).join(' · ') || null, chevron: true, onclick: () => ctx.go(x.id) }))));
     }
     draw();
   }

@@ -52,14 +52,16 @@ export function mount(el, ctx) {
         status === 'want' ? 'Add a movie, show, book or podcast someone recommended. You can also type “watch Severance” in Inbox.' : status === 'doing' ? 'Swipe an item in Up Next and tap Start.' : 'When you finish something, rate it and it lands here.', 'star'));
       return;
     }
-    host.append(ui.section(null, items.map(w => {
+    // Finished: grouped by the month you finished
+    const groups = status === 'done' ? items.reduce((m, w) => { const k = w.doneAt ? new Date(w.doneAt).toLocaleDateString(undefined, { month: 'long', year: new Date(w.doneAt).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) : 'Earlier'; (m[k] ||= []).push(w); return m; }, {}) : { '': items };
+    for (const [head, group] of Object.entries(groups)) host.append(ui.section(head || null, group.map(w => {
       const sub = [kd(w.kind)[1] + (w.year ? ` · ${w.year}` : ''), w.by || null, w.who ? `from ${w.who}` : null, w.status === 'doing' && w.progress ? w.progress : null].filter(Boolean).join(' · ');
       const r = ui.row({ left: cover(w), title: w.title, sub: w.status === 'done' && w.rating ? h('span', { style: { display: 'flex', alignItems: 'center', gap: '6px' } }, [stars(w.rating), sub]) : sub, chevron: true, onclick: () => edit(w) });
       const acts = w.status === 'want' ? [{ label: 'Start', color: 'var(--blue)', onclick: () => move(w, 'doing') }, { label: 'Done', color: 'var(--green)', onclick: () => finish(w) }]
         : w.status === 'doing' ? [{ label: 'Done', color: 'var(--green)', onclick: () => finish(w) }] : [];
       ui.swipe(r, [...acts, { label: 'Delete', color: 'var(--red)', onclick: () => { const { id, ...rest } = w; wl.remove(id); ui.toast('Deleted', { action: 'Undo', onAction: () => wl.set(id, rest) }); } }]);
       return r;
-    })));
+    }), head && status === 'done' ? `${group.length} finished` : null));
   }
   function move(w, to) { wl.update(w.id, { status: to, ...(to === 'done' ? { doneAt: Date.now() } : {}) }); ui.haptic('success'); ui.toast(to === 'doing' ? `${DOING[w.kind] || 'Started'}: ${w.title}` : 'Moved', { action: 'Undo', onAction: () => wl.update(w.id, { status: w.status }) }); }
   function finish(w) {

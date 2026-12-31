@@ -1,13 +1,15 @@
 // Today: one screen that pulls from every other app.
 import { fetchWeather } from '/apps/weather/index.js';
 import { describeAt } from '/core/when.js';
+import { habitDoneToday, goalPct, completeTask } from '/core/progress.js';
+import { nextDue, daysUntil } from '/core/bills.js';
 
 export async function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
   const today = ui.dayKey();
   const prof = await db.meta('profile').get();
   const p = ui.page(el, { title: 'Today', subtitle: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) });
-  const slots = { rings: h('div'), next: h('div'), habits: h('div'), food: h('div'), journal: h('div'), goals: h('div') };
+  const slots = { rings: h('div'), soon: h('div'), next: h('div'), habits: h('div'), food: h('div'), journal: h('div'), goals: h('div') };
   p.content.append(...Object.values(slots));
   const unsubs = [], data = { tasks: [], habits: [], food: [] };
   const open = hash => { location.hash = hash; };
@@ -19,7 +21,7 @@ export async function mount(el, ctx) {
     h('div', { style: { fontSize: '.8125rem', color: 'var(--label-2)', marginTop: '8px', fontWeight: '600' } }, label)]);
   function drawRings() {
     const t = data.tasks, doneT = t.filter(x => x.done && x.doneAt && ui.dayKey(x.doneAt) === today).length, openT = t.filter(x => !x.done && x.due && x.due <= today).length;
-    const hs = data.habits, doneH = hs.filter(x => x.log?.[today]).length;
+    const hs = data.habits.filter(x => !x.rest?.[today]), doneH = hs.filter(x => habitDoneToday(x, today)).length;
     const cal = data.food.reduce((s, x) => s + (+x.cal || 0), 0);
     const w = JSON.parse(localStorage.getItem('brain.weather') || 'null');
     slots.rings.innerHTML = '';
@@ -42,11 +44,11 @@ export async function mount(el, ctx) {
     const due = list.filter(t => !t.done && t.due && t.due <= today).sort((a, b) => (a.remindAt || 9e15) - (b.remindAt || 9e15) || a.due.localeCompare(b.due));
     slots.next.innerHTML = '';
     const rows = due.slice(0, 6).map(t => ui.row({
-      left: ui.checkbox(false, v => db.col('tasks').update(t.id, { done: v, doneAt: v ? Date.now() : null }), 'Complete ' + t.title),
-      title: t.title, sub: t.due < today ? 'Overdue · ' + ui.relDay(t.due) : t.remindAt ? describeAt(t.remindAt) : null, onclick: () => open('#/tasks'),
+      left: ui.checkbox(false, v => { if (!v) return; const r = completeTask(db.col('tasks'), t); ui.haptic('success'); ui.toast(r === 'rolled' ? 'Done for today' : 'Completed', r === 'done' ? { action: 'Undo', onAction: () => db.col('tasks').update(t.id, { done: false, doneAt: null }) } : {}); }, 'Complete ' + t.title),
+      title: t.title, sub: t.due < today && !t.repeat ? 'Overdue · ' + ui.relDay(t.due) : t.remindAt ? describeAt(t.remindAt) : t.repeat ? 'Repeats' : null, onclick: () => open('#/tasks'),
     }));
     rows.forEach(r => r.style.setProperty('--sep-l', '54px'));
-    rows.forEach((r, i) => { if (due[i].due < today) r.querySelector('.sub').style.color = 'var(--red)'; });
+    rows.forEach((r, i) => { if (due[i].due < today && !due[i].repeat) r.querySelector('.sub').style.color = 'var(--red)'; });
     slots.next.append(ui.section('Up Next', rows.length ? rows : [ui.row({ title: 'Nothing due today', sub: 'Add a task or reminder from Tasks.' })], null, { big: true, action: { label: 'Tasks', onclick: () => open('#/tasks') } }));
   }, { order: null }));
 
@@ -56,7 +58,7 @@ export async function mount(el, ctx) {
     if (!hs.length) return;
     slots.habits.append(h('div', { style: { marginBottom: '26px' } }, [
       h('div.section-title', { style: { padding: '0 20px 10px' } }, 'Habits'),
-      h('div.chips', hs.map(hb => { const on = !!hb.log?.[today];
+      h('div.chips', hs.filter(hb => !hb.rest?.[today]).map(hb => { const on = habitDoneToday(hb, today);
         return h('button.chip' + (on ? '.on' : ''), { style: { '--tint': '#ff6482' }, 'aria-pressed': String(on), onclick: () => { ui.haptic(on ? 'light' : 'success'); db.col('habits').update(hb.id, { ['log.' + today]: !on }); } },
           [on ? h('span', { html: ui.icons.check, style: { display: 'inline-flex', width: '16px', height: '16px' } }) : null, hb.name]); }))]));
   }, { order: 'createdAt', dir: 'asc' }));
@@ -82,9 +84,23 @@ export async function mount(el, ctx) {
     const gs = list.filter(g => (g.status || 'active') === 'active').slice(0, 3);
     slots.goals.innerHTML = '';
     if (!gs.length) return;
-    const pct = g => g.milestones?.length ? Math.round(100 * g.milestones.filter(m => m.done).length / g.milestones.length) : (g.progress || 0);
+    const pct = g => goalPct(g, data.tasks, data.habits);
     slots.goals.append(ui.section('Goals', gs.map(g => { const r = ui.row({ title: g.title, detail: pct(g) + '%', onclick: () => open('#/goals/' + g.id) }); r.querySelector('.main').append(h('div.progress', { style: { marginTop: '8px' } }, h('i', { style: { width: pct(g) + '%', background: 'var(--orange)' } }))); return r; }), null, { big: true }));
   }, { order: 'createdAt', dir: 'asc' }));
+
+  // Coming up: birthdays and bills in the next two days
+  Promise.all([db.col('people').list({ order: null }).catch(() => []), db.col('bills').list({ order: null }).catch(() => [])]).then(([people, bills]) => {
+    const rows = [], now = new Date();
+    for (const x of people) {
+      if (!x.birthday) continue;
+      const [m, d] = x.birthday.slice(-5).split('-').map(Number);
+      let b = new Date(now.getFullYear(), m - 1, d); if (b < new Date(now.getFullYear(), now.getMonth(), now.getDate())) b.setFullYear(b.getFullYear() + 1);
+      const n = Math.round((b - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+      if (n <= 2) rows.push(ui.row({ left: ui.glyph('#ff2d55', 'gift'), title: `${x.name}’s birthday`, sub: n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : b.toLocaleDateString(undefined, { weekday: 'long' }), chevron: true, onclick: () => open('#/people/' + x.id) }));
+    }
+    for (const b of bills) { const d = nextDue(b); if (!d) continue; const n = daysUntil(d); if (n <= 2) rows.push(ui.row({ left: ui.glyph('#636366', 'repeat'), title: b.name, sub: n < 0 ? 'Overdue' : n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : 'Due ' + d.toLocaleDateString(undefined, { weekday: 'long' }), detail: (+b.amount || 0).toLocaleString(undefined, { style: 'currency', currency: 'USD' }), chevron: true, onclick: () => open('#/money') })); }
+    if (rows.length) slots.soon.append(ui.section('Coming Up', rows, null, { big: true }));
+  });
 
   return { unmount: () => unsubs.forEach(u => u()) };
 }

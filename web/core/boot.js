@@ -2,6 +2,7 @@
 import { nextDue, daysUntil, money as fmtMoney } from '/core/bills.js';
 import { promptFor } from '/core/prompts.js';
 import { parseWhen } from '/core/when.js';
+import { weekMet, completeTask } from '/core/progress.js';
 import { auth } from './firebase.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail } from '../vendor/firebase.js';
 import { db } from './db.js';
@@ -159,8 +160,8 @@ async function openAsk(prefill = '') {
     ['habits', x => [x.name], () => '#/habits'],
     ['people', p => [p.name, [p.notes, p.relation].filter(Boolean).join(' ')], p => `#/people/${p.id}`],
     ['watchlist', w => [w.title, [w.kind, w.by, w.who].filter(Boolean).join(' · ')], () => '#/watchlist'],
-    ['money', m => [m.note, `$${(+m.amount || 0).toFixed(2)} · ${ui.relDay(m.day)}`], () => '#/money'],
-    ['bills', b => [b.name, `$${(+b.amount || 0).toFixed(2)} · ${b.every === 'year' ? 'yearly' : 'monthly'}`], () => '#/money', 'money'],
+    ['money', m => [m.note, `${fmtMoney(+m.amount || 0)} · ${ui.relDay(m.day)}`], () => '#/money'],
+    ['bills', b => [b.name, `${fmtMoney(+b.amount || 0)} · ${b.every === 'year' ? 'yearly' : 'monthly'}`], () => '#/money', 'money'],
     ['food', f => [f.name, `${f.cal || 0} cal · ${ui.relDay(f.day)}`], () => '#/food'],
     ['inbox', x => [x.text || x.title, x.note], () => '#/inbox'],
   ];
@@ -217,6 +218,7 @@ function startWatchers() {
     const today = ui.dayKey(), hs = list.filter(x => !x.archived);
     state.data.habitsAll = hs; autoHabits(); habitNotifs();
   }, { order: null }));
+  state.unsubs.push(db.col('inbox').watch(list => setBadge('inbox', list.filter(x => !x.filed).length), { order: null }));
   // Journal: a nightly question (opt-in), skipped on nights you already wrote.
   state.unsubs.push(db.col('journal').watch(list => { state.data.journalDays = new Set(list.map(e => e.day)); journalNudge(); }, { order: null }));
   // Goals: a weekly review on Sunday evening while you have active goals.
@@ -324,8 +326,6 @@ async function rainWatch() {
 
 /* Habit counts and reminders. Reminders are scheduled day by day (today and the next two days) so a habit
    you've already done, a rest day, or a weekly habit that already hit its goal stays quiet. */
-const weekStartKey = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
-const weekMet = (x, d) => { if (!x.perWeek) return false; const s = weekStartKey(d); let n = 0; for (let i = 0; i < 7; i++) if (x.log?.[ui.dayKey(ui.addDays(s, i))]) n++; return n >= x.perWeek; };
 function habitNotifs() {
   const hs = state.data.habitsAll || [], today = ui.dayKey(), now = new Date();
   state.data.habits = { total: hs.length, done: hs.filter(x => x.log?.[today] || weekMet(x, now)).length };
@@ -387,8 +387,7 @@ native.onEvent(async e => {
   if (type === 'open' && e.url) location.hash = e.url.replace(/^.*#/, '#');
   if (type === 'done' && kind === 'task') {
     const t = (state.data.tasksAll || []).find(x => x.id === id);
-    if (t?.repeat) db.col('tasks').update(id, { lastDoneAt: Date.now(), due: ui.dayKey(ui.addDays(new Date(), 1)) });
-    else db.col('tasks').update(id, { done: true, doneAt: Date.now() });
+    completeTask(db.col('tasks'), t || { id });
   }
   if (type === 'done' && kind === 'habit') db.col('habits').update(id, { ['log.' + ui.dayKey()]: true });
   if (type === 'intent') { state.pendingIntent = e; runIntent(); }

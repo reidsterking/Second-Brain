@@ -83,9 +83,18 @@ export function mount(el, ctx) {
     if (t.done) r.querySelector('.title').style.color = 'var(--label-2)';
     if (overdue) r.querySelector('.sub')?.style.setProperty('color', 'var(--red)');
     if (t.flagged) r.append(h('span', { 'aria-label': 'Flagged', style: { width: '10px', height: '10px', borderRadius: '5px', background: 'var(--orange)', flex: 'none' } }));
+    const tomorrow = ui.dayKey(ui.addDays(new Date(), 1));
     return ui.swipe(r, [
+      ...(!t.done && !t.repeat && t.due !== tomorrow ? [{ label: 'Tomorrow', color: 'var(--blue)', onclick: () => moveTo(t, tomorrow) }] : []),
       { label: t.flagged ? 'Unflag' : 'Flag', color: 'var(--orange)', onclick: () => tasks.update(t.id, { flagged: !t.flagged }) },
       { label: 'Delete', color: 'var(--red)', onclick: () => remove(t) }]);
+  }
+  // Moving a task keeps its reminder time on the new day
+  function moveTo(t, day) {
+    const patch = { due: day };
+    if (t.remindAt) { const a = new Date(t.remindAt), d = ui.parseDay(day); d.setHours(a.getHours(), a.getMinutes(), 0, 0); patch.remindAt = +d; }
+    tasks.update(t.id, patch); ui.haptic('light');
+    ui.toast(`Moved to ${ui.relDay(day).toLowerCase()}`, { action: 'Undo', onAction: () => tasks.update(t.id, { due: t.due ?? null, remindAt: t.remindAt ?? null }) });
   }
   function complete(t, v) {
     // A repeating reminder rolls forward instead of disappearing.
@@ -111,7 +120,9 @@ export function mount(el, ctx) {
     const byWhen = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.remindAt || 9e15) - (b.remindAt || 9e15) || a.createdAt - b.createdAt;
     if (view === 'today') {
       const overdue = open.filter(x => x.due && x.due < t && !x.repeat).sort(byWhen), due = open.filter(x => x.due === t || (x.repeat && x.due <= t)).sort(byWhen);
-      if (overdue.length) listHost.append(ui.section('Overdue', overdue.map(taskRow)));
+      if (overdue.length) listHost.append(ui.section('Overdue', overdue.map(taskRow), null, overdue.length > 1 ? { action: { label: 'Move to Today', onclick: () => {
+        const prev = overdue.map(x => [x.id, x.due, x.remindAt]); overdue.forEach(x => { const p = { due: t }; if (x.remindAt) { const a = new Date(x.remindAt), d = new Date(); d.setHours(a.getHours(), a.getMinutes(), 0, 0); p.remindAt = +d; } tasks.update(x.id, p); });
+        ui.haptic('success'); ui.toast(`Moved ${overdue.length} tasks to today`, { action: 'Undo', onAction: () => prev.forEach(([id, due, ra]) => tasks.update(id, { due, remindAt: ra ?? null })) }); } } } : {}));
       if (due.length) listHost.append(ui.section('Today', due.map(taskRow)));
       const doneToday = mine.filter(x => x.done && x.doneAt && ui.dayKey(x.doneAt) === t);
       if (doneToday.length) listHost.append(ui.section('Completed Today', doneToday.map(taskRow)));
@@ -171,7 +182,7 @@ export function mount(el, ctx) {
       ui.section(null, [ui.field('List', listSel)]),
       ui.section(null, [ui.field('Date', due), ui.field('Remind Me', at), ui.field('Repeat', repeatSel),
         h('div.row', [h('span.title', { style: { flex: 1 } }, 'Flagged'), ui.toggle(flagged, v => flagged = v)])], 'Reminders arrive as iPhone notifications, even when Brain is closed.'),
-      h('div.section', h('div', { style: { display: 'flex', gap: '8px' } }, [['Today', 0], ['Tomorrow', 1], ['Next Week', 7]].map(([l, n]) =>
+      h('div.section', h('div', { style: { display: 'flex', gap: '8px' } }, [['Today', 0], ['Tomorrow', 1], ['Weekend', (6 - new Date().getDay() + 7) % 7 || 7], ['Next Week', 7]].map(([l, n]) =>
         h('button.btn.secondary', { style: { minHeight: '44px', fontSize: '.9375rem', padding: '0 8px', whiteSpace: 'nowrap' }, onclick: () => due.value = ui.dayKey(ui.addDays(new Date(), n)) }, l)))),
       t.id ? ui.section(null, [ui.row({ title: 'Delete Task', danger: true, onclick: () => { s.close(); remove(t); } })]) : null);
     if (!t.id) setTimeout(() => title.focus(), 350);

@@ -4,6 +4,7 @@
 //               perWeek?: 1-6 (null = every day), rest?: { 'YYYY-MM-DD': true } (rest days never break a streak)
 const COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#a2845e', '#ff6482'];
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+import { weekStart, weekCount } from '/core/progress.js';
 
 export function mount(el, ctx) {
   const { ui, db, native } = ctx; const { h } = ui;
@@ -13,8 +14,6 @@ export function mount(el, ctx) {
   const host = h('div'); p.content.append(host);
   const unsub = habits.watch(list => { all = list.filter(x => !x.archived); render(); }, { order: 'createdAt', dir: 'asc' });
   const isRest = (hb, k) => !!hb.rest?.[k];
-  const weekStart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }; // Monday
-  const weekCount = (hb, start) => { let n = 0; for (let i = 0; i < 7; i++) if (hb.log?.[ui.dayKey(ui.addDays(start, i))]) n++; return n; };
   // Daily: days in a row (rest days are skipped, not broken). Weekly: weeks in a row that hit the goal (this week counts once it's hit).
   const streak = hb => {
     if (hb.perWeek) { let n = 0, w = weekStart(new Date()); if (weekCount(hb, w) >= hb.perWeek) n++; w = ui.addDays(w, -7); while (weekCount(hb, w) >= hb.perWeek) { n++; w = ui.addDays(w, -7); } return n; }

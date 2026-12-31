@@ -57,6 +57,11 @@ export async function mount(el, ctx) {
     host.append(h('div.section', h('div.card', [
       h('div', { style: { fontSize: '.8125rem', color: 'var(--label-2)', fontWeight: '600', textTransform: 'uppercase' } }, 'Spent'),
       h('div.num', { style: { font: '700 2.5rem/1.1 var(--rounded)', margin: '4px 0 2px', color: over ? 'var(--red)' : 'var(--label)' } }, fmt(spent)),
+      // Compared with the same point last month
+      (() => { if (!isNow) return null; const pm = new Date(month.getFullYear(), month.getMonth() - 1, 1), pk = ui.dayKey(pm).slice(0, 7), dd = String(Math.min(dayN, new Date(pm.getFullYear(), pm.getMonth() + 1, 0).getDate())).padStart(2, '0');
+        const last = all.filter(x => x.kind !== 'income' && (x.day || '') >= pk + '-01' && (x.day || '') <= `${pk}-${dd}`).reduce((s, x) => s + (+x.amount || 0), 0);
+        if (!last || !spent) return null; const d = spent - last;
+        return h('div', { style: { color: Math.abs(d) < 1 ? 'var(--label-2)' : d < 0 ? 'var(--green)' : 'var(--orange)', fontSize: '.875rem', fontWeight: '600', marginBottom: '2px' } }, Math.abs(d) < 1 ? 'Same as this time last month' : `${fmt(Math.abs(d))} ${d < 0 ? 'less' : 'more'} than this time last month`); })(),
       h('div', { style: { color: 'var(--label-2)', fontSize: '.9375rem' } }, budget ? (over ? `${fmt(spent - budget)} over your ${fmt(budget)} budget` : `${fmt(budget - spent)} left of ${fmt(budget)}${isNow ? ` · ${fmt((budget - spent) / Math.max(1, dim - dayN + 1))} a day` : ''}`) : `About ${fmt(spent / Math.max(1, dayN))} a day`),
       budget ? h('div', { style: { height: '10px', borderRadius: '5px', background: 'var(--fill-2)', marginTop: '14px', overflow: 'hidden', position: 'relative' } }, [
         h('i', { style: { position: 'absolute', inset: '0 auto 0 0', width: pct + '%', borderRadius: '5px', background: over ? 'var(--red)' : pct > 85 ? 'var(--orange)' : 'var(--green)', transition: 'width .4s var(--ease)' } }),

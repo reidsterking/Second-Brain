@@ -43,7 +43,8 @@ export function mount(el, ctx) {
     inbox.addLocal({ text, suggest: guess(text) });
     box.value = ''; box.style.height = ''; send.disabled = true; ui.haptic('success');
   }
-  const unsub = inbox.watch(l => { all = l.filter(x => !x.filed); render(); }, { order: 'createdAt', dir: 'desc' });
+  let had = null;
+  const unsub = inbox.watch(l => { all = l.filter(x => !x.filed); if (had > 0 && !all.length) { ui.haptic('success'); ui.toast('Inbox zero', { icon: 'check', color: 'var(--green)' }); } had = all.length; render(); }, { order: 'createdAt', dir: 'desc' });
 
   function render() {
     host.innerHTML = '';
