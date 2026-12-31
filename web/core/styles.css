@@ -197,3 +197,4 @@ input.title-input { width: 100%; border: 0; outline: none; background: none; fon
 .lock .link { color: #fff; opacity: .85; font-size: 15px; text-align: center; padding: 6px; }
 .app-error { padding: 40px 24px; text-align: center; color: var(--label2); }
 .app-error pre { white-space: pre-wrap; text-align: left; font-size: 12px; background: var(--card); padding: 12px; border-radius: 10px; color: var(--red); }
+@media (prefers-color-scheme: dark) { .segmented button.on { background: #636366; } }
