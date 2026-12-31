@@ -6,3 +6,4 @@ ios/build/
 ios/**/xcuserdata/
 web/version.json
 web/core/build.js
+._*

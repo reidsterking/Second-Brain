@@ -4,7 +4,12 @@
 set -e
 cd "$(dirname "$0")/../ios"; mkdir -p build
 J=$(mktemp); xcrun devicectl list devices --json-output "$J" >/dev/null 2>&1 || true
-DEVICE=$(python3 -c "import json,sys;d=json.load(open(sys.argv[1]))['result']['devices'];print(next((x['hardwareProperties']['udid'] for x in d if x['hardwareProperties'].get('deviceType')=='iPhone'),''))" "$J" 2>/dev/null)
+# Pick the iPhone that is actually connected right now (override with DEVICE=<udid>).
+DEVICE=${DEVICE:-$(python3 -c "
+import json,sys
+d=json.load(open(sys.argv[1]))['result']['devices']
+c=[x for x in d if x['hardwareProperties'].get('deviceType')=='iPhone' and (x['connectionProperties'].get('transportType') or x['connectionProperties'].get('tunnelState') not in (None,'unavailable'))]
+print(c[0]['hardwareProperties']['udid'] if c else '')" "$J" 2>/dev/null)}
 [ -z "$DEVICE" ] && { echo "No iPhone found. Plug it in, unlock it, and trust this Mac."; exit 1; }
 xcodebuild -project Brain.xcodeproj -scheme Brain -configuration Release -destination "id=$DEVICE" \
   -derivedDataPath build -allowProvisioningUpdates build > build/xcodebuild.log 2>&1 \
