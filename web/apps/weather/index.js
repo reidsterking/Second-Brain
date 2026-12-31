@@ -12,6 +12,17 @@ export async function fetchWeather(loc, unit = 'F') {
     hi: w.daily.temperature_2m_max[0], lo: w.daily.temperature_2m_min[0] }));
   return w;
 }
+/** The next rain (50%+ chance) in the coming 12 hours, between 6 AM and 10 PM: { at: Date, chance } or null. */
+export function nextRain(w) {
+  const now = Date.now();
+  for (let i = 0; i < w.hourly.time.length; i++) {
+    const t = new Date(w.hourly.time[i]), pr = w.hourly.precipitation_probability[i], code = w.hourly.weather_code[i];
+    if (t < now - 30 * 6e4 || t - now > 12 * 3600e3) continue;
+    if (t.getHours() < 6 || t.getHours() > 22) continue;
+    if (pr >= 50 && code >= 51) return { at: t, chance: pr, snow: code >= 71 && code <= 86 };
+  }
+  return null;
+}
 export async function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
   const meta = db.meta('weather');
@@ -35,6 +46,8 @@ export async function mount(el, ctx) {
       h('span', { style: { color: 'var(--label2)', fontSize: '13px', fontWeight: 600 } }, i === 0 ? 'Now' : new Date(t).toLocaleTimeString([], { hour: 'numeric' })),
       h('span', { style: { fontSize: '12px', color: 'var(--teal)', minHeight: '15px' } }, w.hourly.precipitation_probability[start + i] >= 20 ? w.hourly.precipitation_probability[start + i] + '%' : ''),
       h('b', Math.round(w.hourly.temperature_2m[start + i]) + '°')]));
+    const rain = nextRain(w);
+    if (rain) p.content.append(ui.section(null, [ui.row({ left: ui.glyph('#30b0c7', 'info'), title: `${rain.snow ? 'Snow' : 'Rain'} likely around ${rain.at.toLocaleTimeString([], { hour: 'numeric' })}`, sub: `${rain.chance}% chance. Brain sends a heads-up about an hour before.`, clamp: false })]));
     p.content.append(ui.section('Hourly · ' + cond(c.weather_code), [h('div', { style: { display: 'flex', overflowX: 'auto', padding: '14px 8px', gap: '4px' } }, hours)]));
     const lo = Math.min(...w.daily.temperature_2m_min), hi = Math.max(...w.daily.temperature_2m_max);
     p.content.append(ui.section('7-day forecast', w.daily.time.map((d, i) => {

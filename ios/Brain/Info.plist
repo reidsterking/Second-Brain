@@ -12,6 +12,8 @@
 		<string>api.open-meteo.com</string>
 		<string>geocoding-api.open-meteo.com</string>
 	</array>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Brain can save the food, water and workouts you log to Apple Health, if you turn that on.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Brain reads your sleep, steps, heart rate and workouts to show your health and give you tips. Nothing is written to Health.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

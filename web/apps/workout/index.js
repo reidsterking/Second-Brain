@@ -1,12 +1,13 @@
 // Workout: a plan for every day built from your equipment, plus a set-by-set log.
-// Data: workouts { day, name, exercises: [{ name, sets: [{ reps, weight }] }], notes, planDay? }
+// Data: workouts { day, name, exercises: [{ name, sets: [{ reps, weight, done? }] }], notes, planDay?, finishedAt?, savedToHealth? }
 //       meta/workout { equipment: [...], days: 2-6, goal: 'strength'|'muscle'|'fit', minutes, swaps: { key: exerciseName } }
-import { EQUIPMENT, sessionFor, options, parseEquipment } from './library.js';
+import { EQUIPMENT, EXERCISES, sessionFor, options, parseEquipment } from './library.js';
+const MUSCLES = { hpush: 'Chest, shoulders, triceps', vpush: 'Shoulders, triceps', hpull: 'Upper back, lats, biceps', vpull: 'Lats, biceps', squat: 'Quads, glutes', hinge: 'Hamstrings, glutes, lower back', lunge: 'Quads, glutes, balance', core: 'Abs and trunk', biceps: 'Biceps', triceps: 'Triceps', delts: 'Shoulders', calves: 'Calves', cardio: 'Heart and lungs', mobility: 'Joints and flexibility' };
 
 import * as notify from '/core/notify.js';
 
 export async function mount(el, ctx) {
-  const { ui, db } = ctx; const { h } = ui;
+  const { ui, db, native } = ctx; const { h } = ui;
   const workouts = db.col('workouts');
   const meta = db.meta('workout');
   let all = [], editing = null, prof = await meta.get(), sel = new Date(), at = ctx.path[0] || '';
@@ -131,16 +132,44 @@ export async function mount(el, ctx) {
           return h('div.row', [tick, h('span', { style: { color: 'var(--label2)', width: '44px' } }, 'Set ' + (j + 1)), wt, h('span', { style: { color: 'var(--label3)' } }, '×'), reps,
             h('button', { style: { color: 'var(--label3)', fontSize: '20px', padding: '0 4px' }, 'aria-label': 'Remove set', onclick: () => { ex.sets.splice(j, 1); save(); draw(); } }, '−')]);
         });
-        host.append(ui.section(null, [h('div.row', [nm, h('button.nav-btn', { style: { color: 'var(--red)', fontSize: '15px' }, onclick: async () => { if (await ui.confirmDelete('this exercise')) { w.exercises.splice(i, 1); save(); draw(); } } }, 'Remove')]),
+        const lib = EXERCISES.find(e => e[0].toLowerCase() === (ex.name || '').toLowerCase());
+        host.append(ui.section(null, [h('div.row', [nm, lib ? h('button.nav-btn.icon-only', { 'aria-label': 'How to do ' + ex.name, html: ui.icons.info, style: { color: 'var(--tint)' }, onclick: () => howTo(lib, ex) }) : null, h('button.nav-btn', { style: { color: 'var(--red)', fontSize: '15px' }, onclick: async () => { if (await ui.confirmDelete('this exercise')) { w.exercises.splice(i, 1); save(); draw(); } } }, 'Remove')]),
           ...rows, ui.row({ title: '+ Add Set', tint: true, onclick: () => { const l = ex.sets[ex.sets.length - 1]; ex.sets.push({ reps: l?.reps ?? '', weight: l?.weight ?? '' }); save(); draw(); } })],
           [ex.target ? `Target: ${ex.target}` : null, prevSets ? `Last time: ${prevSets.map(s => `${s.weight || 0}×${s.reps || 0}`).join(', ')}` : null].filter(Boolean).join(' · ') || null));
       });
       host.append(h('div.section', h('button.btn.secondary', { onclick: () => { w.exercises.push({ name: '', sets: [{ reps: '', weight: '' }] }); save(); draw(); } }, 'Add Exercise')));
     };
     const notes = ui.textarea(w.notes, { placeholder: 'Notes', rows: 2 }); notes.oninput = () => { w.notes = notes.value; save(); };
-    p.content.append(dl, name, ui.section(null, [ui.field('Date', day)]), host, ui.section('Notes', [h('div.row', notes)]));
+    const finishHost = h('div');
+    const drawFinish = () => {
+      finishHost.innerHTML = '';
+      finishHost.append(w.finishedAt
+        ? ui.section(null, [ui.row({ title: 'Finished', detail: new Date(w.finishedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (w.savedToHealth ? ' · In Apple Health' : '') })])
+        : h('div.section', h('button.btn', { onclick: finish }, 'Finish Workout')));
+    };
+    async function finish() {
+      const sets = w.exercises.flatMap(e => e.sets).filter(s => s.done || s.reps).length;
+      w.finishedAt = Date.now(); save(); save.flush(); rest.stop(); ui.haptic('success');
+      let inHealth = false;
+      if (await native.has('healthWrite')) {
+        try { await native.health.request(); await native.health.saveWorkout({ start: Math.min(w0.createdAt || Date.now() - 45 * 6e4, w.finishedAt - 6e4), end: w.finishedAt, kind: (w.exercises || []).every(e => /cardio|walk|run|bike|row/i.test(e.name)) ? 'cardio' : 'strength', name: w.name, id }); inHealth = true; workouts.update(id, { savedToHealth: true }); w.savedToHealth = true; } catch {}
+      }
+      ui.toast(`Nice work: ${sets} set${sets === 1 ? '' : 's'}${inHealth ? ' · saved to Apple Health' : ''}`, { icon: 'check' });
+      drawFinish();
+    }
+    drawFinish();
+    p.content.append(dl, name, ui.section(null, [ui.field('Date', day)]), host, finishHost, ui.section('Notes', [h('div.row', notes)]));
     draw();
     return () => { rest.stop(); save.flush(); };
+  }
+  function howTo(lib, ex) {
+    const s = ui.sheet({ title: lib[0], medium: true });
+    const prevAll = all.filter(x => (x.exercises || []).some(e => e.name === lib[0]));
+    const best = Math.max(0, ...prevAll.flatMap(x => x.exercises.filter(e => e.name === lib[0]).flatMap(e => e.sets.map(z => +z.weight || 0))));
+    s.body.append(ui.section('How To', [h('div.row', { style: { lineHeight: '1.45', display: 'block', padding: '12px 16px' } }, lib[3])]),
+      ui.section(null, [ui.row({ title: 'Works', detail: MUSCLES[lib[1]] || '—', clamp: false }), ui.row({ title: 'Equipment', detail: lib[2].map(x => x.split('+').map(y => (EQUIPMENT.find(q => q[0] === y) || [y, y])[1]).join(' + ')).join(' or ') , clamp: false }),
+        ex.target ? ui.row({ title: 'Today', detail: ex.target }) : null, best ? ui.row({ title: 'Your best', detail: best + ' lb' }) : null].filter(Boolean)),
+      ui.section('Every Set', [h('div.row', { style: { lineHeight: '1.45', display: 'block', padding: '12px 16px', color: 'var(--label-2)' } }, 'Move slowly on the way down and stop 1 to 2 reps before your form breaks. If it hurts in a joint (not the muscle), stop and go lighter.')]));
   }
   let flush = null;
   async function route(path) { flush?.(); flush = null; at = path[0] || ''; if (path[0] === 'setup') setup(false); else if (path[0]) flush = await open(path[0]); else home(); }

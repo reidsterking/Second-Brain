@@ -1,10 +1,14 @@
 // Tasks + reminders. Type naturally: "call mom tomorrow at 5pm", "vitamins every day at 8am".
-// Data: tasks { title, notes, due: 'YYYY-MM-DD'|null, done, doneAt, flagged, remindAt?: ms, repeat?: {hour, minute, weekday?|weekdays?} }
+// Data: tasks { title, notes, due: 'YYYY-MM-DD'|null, done, doneAt, flagged, remindAt?: ms, repeat?: {hour, minute, weekday?|weekdays?}, list?: string, subtasks?: [{text, done}] }
+// Lists: type “#work” in the bar to file a task. meta/tasks { lists: [names] } keeps the order of lists you made.
 import { parseWhen, describeAt, describeRepeat } from '/core/when.js';
 
 export function mount(el, ctx) {
   const { ui, db, native } = ctx; const { h } = ui;
-  const tasks = db.col('tasks');
+  const tasks = db.col('tasks'), meta = db.meta('tasks');
+  let lists = ['Home', 'Work'], list = localStorage.getItem('tasks.list') || '';
+  meta.get().then(m => { if (m?.lists?.length) { lists = m.lists; drawChips(); } }).catch(() => {});
+  const listsUsed = () => [...new Set([...lists, ...all.map(x => x.list).filter(Boolean)])];
   let all = [], view = localStorage.getItem('tasks.view') || 'today';
   const today = () => ui.dayKey();
 
@@ -15,8 +19,26 @@ export function mount(el, ctx) {
   const toolbar = h('div', [hint, h('div.toolbar', [h('label.tb-search.glass', [quick]), addBtn])]);
   const p = ui.page(el, { title: 'Tasks', toolbar });
   const seg = ui.segmented([['today', 'Today'], ['upcoming', 'Upcoming'], ['all', 'All'], ['done', 'Done']], view, v => { view = v; localStorage.setItem('tasks.view', v); render(); });
-  const listHost = h('div');
-  p.content.append(seg, listHost);
+  const listHost = h('div'), chipHost = h('div', { style: { marginTop: '10px' } });
+  p.content.append(seg, chipHost, listHost);
+  function drawChips() {
+    const used = listsUsed(); chipHost.innerHTML = '';
+    if (!used.length) return;
+    if (list && !used.includes(list)) list = '';
+    chipHost.append(ui.chips([['', 'All Lists'], ...used.map(l => [l, l]), ['+', 'New List']], list, v => {
+      if (v === '+') { newList(); return; }
+      list = v; localStorage.setItem('tasks.list', v); render();
+    }));
+  }
+  function newList(after) {
+    const name = ui.input('', { placeholder: 'Groceries, Garage, Trip…', right: true, autocapitalize: 'words' });
+    ui.sheet({ title: 'New List', short: true, done: 'Add', onDone: () => {
+      const n = name.value.trim(); if (!n) return false;
+      if (!lists.includes(n)) { lists = [...lists, n]; meta.set({ lists }); }
+      list = n; localStorage.setItem('tasks.list', n); drawChips(); render(); after?.(n);
+    } }).body.append(ui.section(null, [ui.field('Name', name)], 'Type “#' + 'name” after a task in the bar to put it in a list.'));
+    setTimeout(() => name.focus(), 350);
+  }
 
   const preview = () => {
     const r = parseWhen(quick.value);
@@ -29,8 +51,13 @@ export function mount(el, ctx) {
   quick.addEventListener('keydown', e => { if (e.key === 'Enter' && quick.value.trim()) submit(); });
   async function submit() {
     const text = quick.value.trim(); if (!text) return;
-    const r = parseWhen(text);
-    const data = { title: cap(r.rest || text), done: false, flagged: false };
+    // “#work” picks a list (matches an existing one, any case)
+    let tagged = null;
+    const stripped = text.replace(/(^|\s)#([\w-]+)/g, (m, sp, tag) => { tagged = listsUsed().find(l => l.toLowerCase().replace(/\s+/g, '') === tag.toLowerCase()) || cap(tag); return ' '; }).replace(/\s+/g, ' ').trim();
+    const r = parseWhen(stripped || text);
+    const data = { title: cap(r.rest || stripped || text), done: false, flagged: false };
+    const inList = tagged || list || null;
+    if (inList) { data.list = inList; if (!lists.includes(inList)) { lists = [...lists, inList]; meta.set({ lists }); } }
     if (r.repeat) { data.repeat = r.repeat; data.due = today(); }
     else if (r.at) { data.due = ui.dayKey(r.at); if (!r.at.allDay) data.remindAt = +r.at; }
     else data.due = view === 'today' ? today() : null;
@@ -47,7 +74,8 @@ export function mount(el, ctx) {
   function taskRow(t) {
     const overdue = !t.done && t.due && t.due < today();
     const when = t.repeat ? describeRepeat(t.repeat) : t.remindAt ? describeAt(t.remindAt) : t.due ? ui.relDay(t.due) : null;
-    const sub = [when, t.notes].filter(Boolean).join(' · ');
+    const st = t.subtasks?.length ? `${t.subtasks.filter(x => x.done).length}/${t.subtasks.length}` : null;
+    const sub = [when, st, !list && t.list ? t.list : null, t.notes].filter(Boolean).join(' · ');
     const r = ui.row({ left: ui.checkbox(t.done, v => complete(t, v), 'Complete ' + t.title), title: t.title, sub, onclick: () => edit(t) });
     r.style.setProperty('--sep-l', '54px');
     if (t.done) r.querySelector('.title').style.color = 'var(--label-2)';
@@ -71,13 +99,14 @@ export function mount(el, ctx) {
   function render() {
     listHost.innerHTML = '';
     const t = today();
-    const open = all.filter(x => !x.done);
+    const mine = list ? all.filter(x => x.list === list) : all;
+    const open = mine.filter(x => !x.done);
     const byWhen = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.remindAt || 9e15) - (b.remindAt || 9e15) || a.createdAt - b.createdAt;
     if (view === 'today') {
       const overdue = open.filter(x => x.due && x.due < t && !x.repeat).sort(byWhen), due = open.filter(x => x.due === t || (x.repeat && x.due <= t)).sort(byWhen);
       if (overdue.length) listHost.append(ui.section('Overdue', overdue.map(taskRow)));
       if (due.length) listHost.append(ui.section('Today', due.map(taskRow)));
-      const doneToday = all.filter(x => x.done && x.doneAt && ui.dayKey(x.doneAt) === t);
+      const doneToday = mine.filter(x => x.done && x.doneAt && ui.dayKey(x.doneAt) === t);
       if (doneToday.length) listHost.append(ui.section('Completed Today', doneToday.map(taskRow)));
       if (!overdue.length && !due.length) listHost.append(ui.empty('All clear', doneToday.length ? 'Everything for today is done.' : 'Try “call mom tomorrow at 5pm” in the bar below.', 'check'));
     } else if (view === 'upcoming') {
@@ -90,7 +119,7 @@ export function mount(el, ctx) {
     } else if (view === 'all') {
       open.length ? listHost.append(ui.section(`${open.length} Open`, open.sort(byWhen).map(taskRow))) : listHost.append(ui.empty('No tasks', 'Add one in the bar below.', 'check'));
     } else {
-      const done = all.filter(x => x.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 200);
+      const done = mine.filter(x => x.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 200);
       done.length ? listHost.append(ui.section('Completed', done.map(taskRow))) : listHost.append(ui.empty('Nothing done yet', 'Completed tasks show here.', 'check'));
     }
   }
@@ -100,11 +129,24 @@ export function mount(el, ctx) {
     const notes = ui.textarea(t.notes, { placeholder: 'Notes', rows: 3 });
     const due = ui.input(t.due || '', { type: 'date', right: true });
     const at = ui.input(t.remindAt ? new Date(t.remindAt - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '', { type: 'datetime-local', right: true });
-    let flagged = !!t.flagged, repeat = t.repeat || null;
+    let flagged = !!t.flagged, repeat = t.repeat || null, subs = (t.subtasks || []).map(x => ({ ...x }));
+    const listSel = h('select', { 'aria-label': 'List' }); const fillLists = () => { listSel.replaceChildren(...[['', 'None'], ...listsUsed().map(l => [l, l]), ['+', 'New List…']].map(([v, l]) => h('option', { value: v }, l))); };
+    fillLists(); listSel.value = t.id ? (t.list || '') : (list || '');
+    listSel.onchange = () => { if (listSel.value === '+') { listSel.value = ''; newList(n => { fillLists(); listSel.value = n; }); } };
+    // Subtasks: small steps inside a task
+    const subHost = h('div');
+    const drawSubs = () => {
+      subHost.replaceChildren(ui.section('Subtasks', [
+        ...subs.map((x, i) => { const r = ui.row({ left: ui.checkbox(x.done, v => { x.done = v; }, 'Complete ' + x.text), title: x.text });
+          return ui.swipe(r, [{ label: 'Delete', color: 'var(--red)', onclick: () => { subs.splice(i, 1); drawSubs(); } }]); }),
+        h('div.row', ui.input('', { placeholder: 'Add a step', enterkeyhint: 'done', onkeydown: e => { if (e.key === 'Enter' && e.target.value.trim()) { subs.push({ text: e.target.value.trim(), done: false }); drawSubs(); const all = subHost.querySelectorAll('input.inline'); all[all.length - 1]?.focus(); } } }))]));
+    };
+    drawSubs();
     const repeatSel = h('select', { 'aria-label': 'Repeat' }, [['', 'Never'], ['day', 'Every Day'], ['weekdays', 'Weekdays'], ['week', 'Every Week']].map(([v, l]) => h('option', { value: v }, l)));
     repeatSel.value = !repeat ? '' : repeat.weekdays ? 'weekdays' : repeat.weekday ? 'week' : 'day';
     const s = ui.sheet({ title: t.id ? 'Details' : 'New Task', done: t.id ? 'Done' : 'Add', onDone: () => {
-      const data = { title: title.value.trim(), notes: notes.value.trim(), due: due.value || null, flagged };
+      const pend = [...subHost.querySelectorAll('input.inline')].pop()?.value.trim(); if (pend) subs.push({ text: pend, done: false });
+      const data = { title: title.value.trim(), notes: notes.value.trim(), due: due.value || null, flagged, list: listSel.value && listSel.value !== '+' ? listSel.value : null, subtasks: subs };
       if (!data.title) { ui.toast('Add a title', { icon: 'info', color: 'var(--orange)' }); return false; }
       const when = at.value ? new Date(at.value) : null;
       data.remindAt = when && !repeatSel.value ? +when : null;
@@ -118,6 +160,8 @@ export function mount(el, ctx) {
     } });
     s.body.append(h('div', { style: { height: '4px' } }),
       ui.section(null, [h('div.row', title), h('div.row', notes)]),
+      subHost,
+      ui.section(null, [ui.field('List', listSel)]),
       ui.section(null, [ui.field('Date', due), ui.field('Remind Me', at), ui.field('Repeat', repeatSel),
         h('div.row', [h('span.title', { style: { flex: 1 } }, 'Flagged'), ui.toggle(flagged, v => flagged = v)])], 'Reminders arrive as iPhone notifications, even when Brain is closed.'),
       h('div.section', h('div', { style: { display: 'flex', gap: '8px' } }, [['Today', 0], ['Tomorrow', 1], ['Next Week', 7]].map(([l, n]) =>
@@ -125,6 +169,6 @@ export function mount(el, ctx) {
       t.id ? ui.section(null, [ui.row({ title: 'Delete Task', danger: true, onclick: () => { s.close(); remove(t); } })]) : null);
     if (!t.id) setTimeout(() => title.focus(), 350);
   }
-  const unsub = tasks.watch(list => { all = list; render(); }, { order: 'createdAt', dir: 'asc' });
+  const unsub = tasks.watch(xs => { all = xs; drawChips(); render(); }, { order: 'createdAt', dir: 'asc' });
   return { unmount: unsub };
 }

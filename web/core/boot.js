@@ -1,5 +1,7 @@
 // Boot: lock screen -> home screen (springboard) -> apps. Hash routes: #/<app>/<sub...>
 import { nextDue, daysUntil, money as fmtMoney } from '/core/bills.js';
+import { promptFor } from '/core/prompts.js';
+import { parseWhen } from '/core/when.js';
 import { auth } from './firebase.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail } from '../vendor/firebase.js';
 import { db } from './db.js';
@@ -213,6 +215,13 @@ function startWatchers() {
       id: `habit.${x.id}.${i}`, title: x.name, body: x.cue || 'Time for your habit', category: 'habit', thread: 'habits', url: '#/habits', repeat: r,
     }))));
   }, { order: null }));
+  // Journal: a nightly question (opt-in), skipped on nights you already wrote.
+  state.unsubs.push(db.col('journal').watch(list => { state.data.journalDays = new Set(list.map(e => e.day)); journalNudge(); }, { order: null }));
+  // Goals: a weekly review on Sunday evening while you have active goals.
+  state.unsubs.push(db.col('goals').watch(list => {
+    const active = list.filter(g => (g.status || 'active') === 'active').length;
+    notify.setSource('goals', active ? [{ id: 'goals.review', title: 'Weekly review', body: `Five minutes on your ${active} goal${active > 1 ? 's' : ''}: what moved, and what’s next?`, repeat: { hour: 18, minute: 0, weekday: 1 }, url: '#/goals/review', thread: 'goals' }] : []);
+  }, { order: null }));
   state.unsubs.push(db.col('people').watch(list => {
     const now = new Date(), items = [];
     for (const p of list) {
@@ -283,6 +292,33 @@ function morning() {
   }, 300);
 }
 window.addEventListener('brain:morning', morning);
+function journalNudge() {
+  if (localStorage.getItem('brain.notify.journal') !== '1') { notify.setSource('journal', []); return; }
+  const [hh, mm] = (localStorage.getItem('journal.remindAt') || '21:00').split(':').map(Number), now = new Date(), items = [];
+  for (let k = 0; k < 5; k++) {
+    const at = new Date(now); at.setDate(at.getDate() + k); at.setHours(hh, mm || 0, 0, 0);
+    const key = ui.dayKey(at);
+    if (at <= now || state.data.journalDays?.has(key)) continue;
+    items.push({ id: `journal.${key}`, title: 'Journal', body: promptFor(key), at: +at, url: `#/journal/${key}`, thread: 'journal' });
+  }
+  notify.setSource('journal', items);
+}
+window.addEventListener('brain:journal', journalNudge);
+
+/* Rain heads-up: checks the forecast at most every 2 hours and schedules a notice about an hour before rain. */
+async function rainWatch() {
+  if (Date.now() - (state.rainAt || 0) < 2 * 3600e3 || !navigator.onLine) return;
+  state.rainAt = Date.now();
+  try {
+    const loc = await db.meta('weather').get(); if (!loc?.lat) return;
+    const prof = await db.meta('profile').get().catch(() => ({}));
+    const { fetchWeather, nextRain } = await import('/apps/weather/index.js');
+    const r = nextRain(await fetchWeather(loc, prof.unit));
+    if (!r) { notify.setSource('weather', []); return; }
+    const when = r.at.toLocaleTimeString([], { hour: 'numeric' }), at = Math.max(Date.now() + 60e3, +r.at - 3600e3);
+    notify.setSource('weather', [{ id: `rain.${ui.dayKey(r.at)}`, title: `${r.snow ? 'Snow' : 'Rain'} around ${when}`, body: `${r.chance}% chance${loc.place ? ' in ' + loc.place : ''}. ${r.snow ? 'Dress warm.' : 'Grab an umbrella.'}`, at, url: '#/weather', thread: 'weather' }]);
+  } catch {}
+}
 
 /* Habits that check themselves off from Apple Health (steps, exercise minutes, active calories). */
 async function autoHabits() {
@@ -319,11 +355,27 @@ native.onEvent(async e => {
   if (type === 'open' && e.url) location.hash = e.url.replace(/^.*#/, '#');
   if (type === 'done' && kind === 'task') db.col('tasks').update(id, { done: true, doneAt: Date.now() });
   if (type === 'done' && kind === 'habit') db.col('habits').update(id, { ['log.' + ui.dayKey()]: true });
+  if (type === 'intent') { state.pendingIntent = e; runIntent(); }
   if (type === 'snooze' && kind === 'task' && e.until) {
     const t = (state.data.tasksAll || []).find(x => x.id === id);
     if (t && !t.repeat) db.col('tasks').update(id, { remindAt: Math.round(e.until), due: ui.dayKey(new Date(e.until)) });
   }
 });
+
+// Siri, Shortcuts and the Action button (Brain app 2.2+). Waits until you're signed in.
+function runIntent() {
+  const e = state.pendingIntent; if (!e || !auth.currentUser || !state.board) return;
+  state.pendingIntent = null;
+  const text = (e.text || '').trim();
+  if (e.action === 'ask') { if (text) { sessionStorage.setItem('assistant.ask', text); location.hash = '#/assistant'; } else { location.hash = '#/'; openAsk(); } }
+  if (e.action === 'task' && text) {
+    const r = parseWhen(text), d = { title: (r.rest || text).replace(/^./, c => c.toUpperCase()), done: false, flagged: false, due: null };
+    if (r.repeat) { d.repeat = r.repeat; d.due = ui.dayKey(); } else if (r.at) { d.due = ui.dayKey(r.at); if (!r.at.allDay) d.remindAt = +r.at; }
+    db.col('tasks').addLocal(d); location.hash = '#/tasks'; ui.toast(`Added “${d.title}”`, { icon: 'check' });
+  }
+  if (e.action === 'open' && /^[a-z]+$/.test(e.app || '')) location.hash = '#/' + e.app;
+  if (e.action === 'foodCamera') { sessionStorage.setItem('food.camera', '1'); location.hash = '#/food'; window.dispatchEvent(new Event('brain:food-camera')); }
+}
 
 /* ---------------- App windows + router ---------------- */
 function parseHash() { const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent); return { id: parts[0] || null, path: parts.slice(1) }; }
@@ -452,7 +504,7 @@ window.addEventListener('brain:home-dirty', () => { state.homeDirty = true; });
 window.addEventListener('brain:update-status', e => setBadge('settings', e.detail.available ? 1 : 0));
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { lockedAt = Date.now(); return; }
-  updateCheck(); native.drainEvents(); notify.flush(); refreshEvents();
+  updateCheck(); native.drainEvents(); notify.flush(); refreshEvents(); rainWatch();
   if (lockedAt && Date.now() - lockedAt > 5 * 60e3 && auth.currentUser) faceLock();
 });
 
@@ -466,6 +518,6 @@ onAuthStateChanged(auth, user => {
     faceLock();
     const just = sessionStorage.getItem('brain.justUpdated');
     if (just) { sessionStorage.removeItem('brain.justUpdated'); recordUpdate(just); ui.toast(just === 'auto' ? `Updated to ${installedVersion} automatically` : `Updated to ${installedVersion}`); }
-    setTimeout(updateCheck, 1500);
+    setTimeout(updateCheck, 1500); setTimeout(rainWatch, 4000); journalNudge(); runIntent();
   });
 });

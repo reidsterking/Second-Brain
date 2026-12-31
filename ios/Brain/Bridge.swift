@@ -15,7 +15,7 @@ import PhotosUI
 import FoundationModels
 #endif
 
-let shellVersion = "2.1"
+let shellVersion = "2.2"
 
 @MainActor
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
@@ -38,6 +38,17 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
             UNNotificationCategory(identifier: "habit", actions: [done, snooze], intentIdentifiers: []),
         ])
         scheduleSigningReminder()
+        // Siri / Shortcuts / Action button: an intent may have run before the page was ready.
+        NotificationCenter.default.addObserver(forName: .brainIntent, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flushIntent() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.flushIntent() }
+    }
+    func flushIntent() {
+        guard let data = UserDefaults.standard.dictionary(forKey: "brain.pendingIntent") else { return }
+        UserDefaults.standard.removeObject(forKey: "brain.pendingIntent")
+        var e = data; e["type"] = "intent"; e["at"] = Date().timeIntervalSince1970 * 1000
+        deliver(e)
     }
 
     // MARK: JS entry point
@@ -76,6 +87,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         case "health.request": return try await requestHealth()
         case "health.sleep": return try await sleep(days: p["days"] as? Int ?? 7)
         case "health.daily": return try await daily(days: p["days"] as? Int ?? 7)
+        case "health.syncFood": return try await syncFood(day: p["day"] as? String ?? "", items: p["items"] as? [[String: Any]] ?? [])
+        case "health.syncWater": return try await syncWater(day: p["day"] as? String ?? "", oz: (p["oz"] as? NSNumber)?.doubleValue ?? 0)
+        case "health.weight": return try await weight(days: p["days"] as? Int ?? 90)
+        case "health.workouts": return try await workouts(days: p["days"] as? Int ?? 30)
+        case "health.saveWorkout": return try await saveWorkout(p)
         case "ai.status": return aiStatus()
         case "ai.respond": return try await aiRespond(p)
         case "auth.biometric": return try await biometric(p["reason"] as? String ?? "Unlock Brain")
@@ -91,7 +107,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         var expiry: Any = NSNull()
         if let d = provisioningExpiry() { expiry = d.timeIntervalSince1970 * 1000 }
         return ["shell": shellVersion,
-                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric", "vision", "contacts", "net", "snooze"],
+                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric", "vision", "contacts", "net", "snooze", "healthWrite", "intents"],
                 "ai": aiStatus(),
                 "healthAvailable": HKHealthStore.isHealthDataAvailable(),
                 "signingExpiry": expiry,
@@ -250,7 +266,97 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
     }
     private func requestHealth() async throws -> Bool {
         guard HKHealthStore.isHealthDataAvailable() else { return false }
-        try await health.requestAuthorization(toShare: [], read: readTypes)
+        try await health.requestAuthorization(toShare: shareTypes, read: readTypes.union(shareTypes))
+        return true
+    }
+    private var shareTypes: Set<HKSampleType> {
+        var s: Set<HKSampleType> = [HKObjectType.workoutType()]
+        for id: HKQuantityTypeIdentifier in [.dietaryEnergyConsumed, .dietaryProtein, .dietaryCarbohydrates, .dietaryFatTotal, .dietaryWater] { s.insert(HKQuantityType(id)) }
+        return s
+    }
+    private static let dayFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f }()
+    /// Removes what Brain wrote before for this day (tagged BrainDay) of one type.
+    private func clearBrain(_ type: HKSampleType, day: String) async {
+        let pred = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForObjects(from: HKSource.default()),
+            HKQuery.predicateForObjects(withMetadataKey: "BrainDay", allowedValues: [day])])
+        _ = try? await health.deleteObjects(of: type, predicate: pred)
+    }
+    /// Writes a day's food (one sample per item and nutrient), replacing Brain's earlier copy of that day.
+    private func syncFood(day: String, items: [[String: Any]]) async throws -> Bool {
+        guard HKHealthStore.isHealthDataAvailable(), Bridge.dayFmt.date(from: day) != nil else { return false }
+        let map: [(String, HKQuantityTypeIdentifier, HKUnit)] = [("cal", .dietaryEnergyConsumed, .kilocalorie()), ("protein", .dietaryProtein, .gram()),
+                                                                ("carbs", .dietaryCarbohydrates, .gram()), ("fat", .dietaryFatTotal, .gram())]
+        for (_, id, _) in map { await clearBrain(HKQuantityType(id), day: day) }
+        var out: [HKQuantitySample] = []
+        for it in items {
+            let at = Date(timeIntervalSince1970: ((it["at"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970 * 1000) / 1000)
+            var meta: [String: Any] = ["BrainDay": day, "BrainFood": it["id"] as? String ?? ""]
+            if let n = it["name"] as? String, !n.isEmpty { meta[HKMetadataKeyFoodType] = n }
+            for (k, id, unit) in map {
+                let v = (it[k] as? NSNumber)?.doubleValue ?? 0
+                if v > 0 { out.append(HKQuantitySample(type: HKQuantityType(id), quantity: HKQuantity(unit: unit, doubleValue: v), start: at, end: at, metadata: meta)) }
+            }
+        }
+        if !out.isEmpty { try await health.save(out) }
+        return true
+    }
+    private func syncWater(day: String, oz: Double) async throws -> Bool {
+        guard HKHealthStore.isHealthDataAvailable(), let d = Bridge.dayFmt.date(from: day) else { return false }
+        let type = HKQuantityType(.dietaryWater)
+        await clearBrain(type, day: day)
+        guard oz > 0 else { return true }
+        let at = Calendar.current.isDateInToday(d) ? Date() : d.addingTimeInterval(12 * 3600)
+        try await health.save(HKQuantitySample(type: type, quantity: HKQuantity(unit: .fluidOunceUS(), doubleValue: oz), start: at, end: at, metadata: ["BrainDay": day]))
+        return true
+    }
+    private func samples(_ type: HKSampleType, days: Int) async throws -> [HKSample] {
+        let start = Calendar.current.date(byAdding: .day, value: -days, to: Date())!
+        return try await withCheckedThrowingContinuation { cont in
+            let q = HKSampleQuery(sampleType: type, predicate: HKQuery.predicateForSamples(withStart: start, end: Date()), limit: HKObjectQueryNoLimit,
+                                  sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, s, e in
+                if let e { cont.resume(throwing: e) } else { cont.resume(returning: s ?? []) }
+            }
+            health.execute(q)
+        }
+    }
+    private func weight(days: Int) async throws -> [[String: Any]] {
+        try await samples(HKQuantityType(.bodyMass), days: days).compactMap { $0 as? HKQuantitySample }.map {
+            ["at": $0.startDate.timeIntervalSince1970 * 1000, "lb": $0.quantity.doubleValue(for: .pound())]
+        }
+    }
+    private func workouts(days: Int) async throws -> [[String: Any]] {
+        try await samples(HKObjectType.workoutType(), days: days).compactMap { $0 as? HKWorkout }.map { w in
+            let kcal = w.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
+            return ["start": w.startDate.timeIntervalSince1970 * 1000, "end": w.endDate.timeIntervalSince1970 * 1000, "minutes": w.duration / 60,
+                    "name": Bridge.workoutName(w.workoutActivityType), "kcal": kcal ?? NSNull(), "source": w.sourceRevision.source.name]
+        }
+    }
+    private static func workoutName(_ t: HKWorkoutActivityType) -> String {
+        switch t {
+        case .walking: return "Walk"; case .running: return "Run"; case .cycling: return "Ride"; case .swimming: return "Swim"
+        case .traditionalStrengthTraining, .functionalStrengthTraining: return "Strength"; case .highIntensityIntervalTraining: return "HIIT"
+        case .yoga: return "Yoga"; case .hiking: return "Hike"; case .elliptical: return "Elliptical"; case .rowing: return "Rowing"
+        case .golf: return "Golf"; case .pickleball: return "Pickleball"; case .tennis: return "Tennis"; case .coreTraining: return "Core"
+        case .mixedCardio: return "Cardio"; case .stairClimbing: return "Stairs"; case .dance: return "Dance"
+        default: return "Workout"
+        }
+    }
+    private func saveWorkout(_ p: [String: Any]) async throws -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        let start = Date(timeIntervalSince1970: ((p["start"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+        let end = Date(timeIntervalSince1970: ((p["end"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970 * 1000) / 1000)
+        guard end > start else { return false }
+        let cfg = HKWorkoutConfiguration()
+        cfg.activityType = (p["kind"] as? String) == "cardio" ? .mixedCardio : .traditionalStrengthTraining
+        let b = HKWorkoutBuilder(healthStore: health, configuration: cfg, device: .local())
+        try await b.beginCollection(at: start)
+        var meta: [String: Any] = [:]
+        if let id = p["id"] as? String { meta[HKMetadataKeyExternalUUID] = id }
+        if let n = p["name"] as? String { meta["BrainName"] = n }
+        if !meta.isEmpty { try await b.addMetadata(meta) }
+        try await b.endCollection(at: end)
+        _ = try await b.finishWorkout()
         return true
     }
     /// Nights ending on each of the last `days` days: stage minutes, awakenings, bed/wake times.

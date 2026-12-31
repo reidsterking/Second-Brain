@@ -2,7 +2,8 @@
 // Calories come from the built-in table (foods.js). Apple Intelligence only helps read your words, and estimates
 // foods the table doesn't know (marked "Estimate"). Everything is editable before saving.
 // Data: food { day, meal, name, cal, protein, carbs, fat, qty?, serving?, source?: 'table'|'estimate'|'manual'|'barcode'|'label' }
-//       meta/food { favorites: [{ name, cal, protein, carbs, fat, serving }] }   meta/profile { calorieTarget, proteinTarget }
+//       meta/food { favorites: [{ name, cal, protein, carbs, fat, serving }] }   meta/profile { calorieTarget, proteinTarget, waterTarget? (oz) }
+//       water { day, oz }  (doc id = day)
 // Photos (barcode, nutrition label, plate) are read on the iPhone and never stored.
 import { match, quantity, nutrition, splitMeal, sizeWord } from './foods.js';
 import * as ai from '/core/ai.js';
@@ -16,7 +17,27 @@ export async function mount(el, ctx) {
   const prof = await db.meta('profile').get();
   let target = prof.calorieTarget || 2200, pTarget = prof.proteinTarget || 0, hasGoal = !!prof.calorieTarget;
   let favorites = (await fmeta.get().catch(() => ({}))).favorites || [];
-  let all = [], day = ui.dayKey();
+  let all = [], day = ui.dayKey(), water = {}, wTarget = prof.waterTarget || 64;
+  const waterCol = db.col('water');
+  // Apple Health: when on, each day's food and water is written to Health (Brain replaces what it wrote before, so edits and deletes stay in step).
+  const toHealth = () => localStorage.getItem('food.toHealth') === '1';
+  const synced = JSON.parse(localStorage.getItem('food.healthSynced') || '{}');
+  const syncHealth = ui.debounce(async () => {
+    if (!toHealth() || !(await native.has('healthWrite'))) return;
+    const days = new Set([...all.map(x => x.day), ...Object.keys(water)].filter(d => d >= ui.dayKey(ui.addDays(new Date(), -7))));
+    for (const d of days) {
+      const items = all.filter(x => x.day === d).map(x => ({ id: x.id, cal: +x.cal || 0, protein: +x.protein || 0, carbs: +x.carbs || 0, fat: +x.fat || 0, at: x.createdAt || Date.now(), name: x.name }));
+      const sig = JSON.stringify([items.map(i => [i.id, i.cal, i.protein, i.carbs, i.fat]), water[d]?.oz || 0]);
+      if (synced[d] === sig) continue;
+      try { await native.health.syncFood(d, items); await native.health.syncWater(d, water[d]?.oz || 0); synced[d] = sig; } catch { return; }
+    }
+    localStorage.setItem('food.healthSynced', JSON.stringify(Object.fromEntries(Object.entries(synced).filter(([d]) => d >= ui.dayKey(ui.addDays(new Date(), -14))))));
+  }, 1500);
+  const unW = waterCol.watch(l => { water = Object.fromEntries(l.map(x => [x.day, x])); render(); syncHealth(); }, { order: null });
+  function addWater(oz) {
+    const now = Math.max(0, (water[day]?.oz || 0) + oz);
+    water[day] = { day, oz: now }; waterCol.set(day, { day, oz: now }); ui.haptic(oz > 0 ? 'light' : 'selection'); render();
+  }
   const sum = (xs, k) => Math.round(xs.reduce((s, x) => s + (+x[k] || 0), 0));
 
   const box = h('textarea', { placeholder: 'Describe what you ate', rows: 1, 'aria-label': 'Describe what you ate', enterkeyhint: 'go' });
@@ -28,7 +49,10 @@ export async function mount(el, ctx) {
   box.addEventListener('input', () => { send.disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = Math.min(120, box.scrollHeight) + 'px'; });
   box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (box.value.trim()) analyze(box.value); } });
 
-  const unsub = food.watch(l => { all = l; render(); }, { order: 'createdAt', dir: 'asc' });
+  const unsub = food.watch(l => { all = l; render(); syncHealth(); }, { order: 'createdAt', dir: 'asc' });
+  // Opened from Siri or the Action button: go straight to the camera
+  const camNow = () => { if (sessionStorage.getItem('food.camera')) { sessionStorage.removeItem('food.camera'); setTimeout(fromPhoto, 400); } };
+  window.addEventListener('brain:food-camera', camNow); camNow();
 
   function render() {
     const xs = all.filter(x => x.day === day), cal = sum(xs, 'cal'), left = target - cal;
@@ -47,6 +71,16 @@ export async function mount(el, ctx) {
           macro('Protein', sum(xs, 'protein'), pTarget, 'var(--pink)', 'g'),
           macro('Carbs', sum(xs, 'carbs'), 0, 'var(--orange)', 'g'),
           macro('Fat', sum(xs, 'fat'), 0, 'var(--yellow)', 'g')])])));
+    // Water: tap a glass (8 oz)
+    const oz = water[day]?.oz || 0, glasses = Math.max(8, Math.ceil(wTarget / 8));
+    head.append(h('div.section', h('div.card', [
+      h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' } }, [
+        h('div', [h('div', { style: { fontWeight: '600' } }, 'Water'), h('div.num', { style: { color: 'var(--label-2)', fontSize: '.875rem' } }, `${oz} of ${wTarget} oz${oz >= wTarget ? ' · goal reached' : ''}`)]),
+        h('div', { style: { display: 'flex', gap: '8px' } }, [
+          h('button.nav-btn.glass.icon-only', { 'aria-label': 'Remove a glass of water', disabled: !oz, onclick: () => addWater(-8), style: { fontSize: '1.25rem', fontWeight: '600' } }, '−'),
+          h('button.nav-btn.glass.icon-only', { 'aria-label': 'Add a glass of water', onclick: () => addWater(8), style: { fontSize: '1.25rem', fontWeight: '600', color: 'var(--blue)' } }, '+')])]),
+      h('div', { role: 'img', 'aria-label': `${Math.floor(oz / 8)} glasses`, style: { display: 'flex', gap: '5px' } }, [...Array(glasses)].map((_, i) => h('button', { 'aria-hidden': 'true', tabindex: '-1', onclick: () => addWater((i + 1) * 8 - oz),
+        style: { flex: '1', height: '26px', borderRadius: '6px', background: i < Math.floor(oz / 8) ? 'var(--blue)' : 'var(--fill-2)', transition: 'background .2s' } })))])));
     list.innerHTML = '';
     // Quick add: favorites, and repeat yesterday's meal when today's is still empty
     const nowMeal = day === ui.dayKey() ? mealNow() : 'Lunch';
@@ -74,14 +108,21 @@ export async function mount(el, ctx) {
   function goals() {
     const c = ui.input(hasGoal ? target : '', { type: 'number', inputmode: 'numeric', right: true, placeholder: '2200' });
     const pr = ui.input(pTarget || '', { type: 'number', inputmode: 'numeric', right: true, placeholder: '140' });
+    const w = ui.input(wTarget, { type: 'number', inputmode: 'numeric', right: true, placeholder: '64' });
+    let hv = toHealth(); const healthRow = ui.row({ title: 'Save to Apple Health', sub: 'Calories, protein, carbs, fat and water', right: ui.toggle(hv, v => { hv = v; }) });
     const preset = (cal, prot) => () => { c.value = cal; pr.value = prot; ui.haptic('selection'); };
     ui.sheet({ title: 'Daily Goals', done: 'Save', onDone: async () => {
       const cal = Math.round(+c.value), prot = Math.round(+pr.value);
       if (!(cal >= 800 && cal <= 6000)) { ui.toast('Pick a calorie goal between 800 and 6,000', { icon: 'info', color: 'var(--orange)' }); return false; }
-      await db.meta('profile').set({ calorieTarget: cal, proteinTarget: prot || null });
+      wTarget = Math.round(+w.value) || 64;
+      await db.meta('profile').set({ calorieTarget: cal, proteinTarget: prot || null, waterTarget: wTarget });
+      localStorage.setItem('food.toHealth', hv ? '1' : '0');
+      if (hv) { try { await native.health.request(); } catch {} syncHealth(); }
       target = cal; pTarget = prot || 0; hasGoal = true; render();
     } }).body.append(h('div', { style: { height: '4px' } }),
       ui.section(null, [ui.field('Calories', c), ui.field('Protein (g)', pr)], 'A common starting point is about 0.7 to 1 g of protein per pound of body weight. Adjust as you learn what works.'),
+      ui.section(null, [ui.field('Water (oz)', w)], '64 oz is eight glasses.'),
+      ui.section(null, [healthRow], 'Other apps that read Apple Health, like fitness trackers, will see what you eat. Needs the latest Brain app on your iPhone.'),
       ui.section('Start From', [ui.row({ title: 'Lose weight', detail: '1,800 cal', onclick: preset(1800, 140) }), ui.row({ title: 'Maintain', detail: '2,200 cal', onclick: preset(2200, 130) }), ui.row({ title: 'Build muscle', detail: '2,700 cal', onclick: preset(2700, 170) })]));
   }
   function quickAdd(f, meal) {
@@ -278,5 +319,5 @@ export async function mount(el, ctx) {
 
   const pending = sessionStorage.getItem('food.describe');
   if (pending) { sessionStorage.removeItem('food.describe'); setTimeout(() => analyze(pending), 450); }
-  return { unmount: unsub };
+  return { unmount: () => { unsub(); unW(); window.removeEventListener('brain:food-camera', camNow); } };
 }

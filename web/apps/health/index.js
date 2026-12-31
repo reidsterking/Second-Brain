@@ -39,6 +39,58 @@ export function mount(el, ctx) {
       takeaway(last, s, fx);
     }
     activity(daily, nights.slice(-7));
+    trends();
+    body();
+  }
+
+  // Trends: 7 days, 30 days or 90 days of sleep, steps and exercise
+  let range = +localStorage.getItem('health.range') || 30;
+  function trends() {
+    const box = h('div');
+    host.append(h('div.section', h('div.head.big', 'Trends')), h('div', { style: { margin: '0 16px 10px' } }, ui.segmented([['7', 'Week'], ['30', 'Month'], ['90', '3 Months']], String(range), v => { range = +v; localStorage.setItem('health.range', v); draw(); })), box);
+    async function draw() {
+      box.replaceChildren(h('div.section', h('div.card', h('div.shimmer', { style: { height: '90px' } }))));
+      let ns = [], ds = [];
+      try { [ns, ds] = await Promise.all([native.health.sleep(range), native.health.daily(range)]); } catch { box.innerHTML = ''; return; }
+      ns = ns.map(night).filter(n => n.asleep > 60);
+      const chart = (title, pts, fmt, color, goal) => {
+        const vals = pts.map(x => x.v).filter(v => v != null);
+        if (vals.length < 2) return null;
+        const max = Math.max(...vals, goal || 0) * 1.08, avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const half = Math.floor(vals.length / 2), a1 = vals.slice(0, half).reduce((a, b) => a + b, 0) / Math.max(1, half), a2 = vals.slice(half).reduce((a, b) => a + b, 0) / Math.max(1, vals.length - half);
+        const dir = Math.abs(a2 - a1) / Math.max(1, a1) < 0.05 ? 'Steady' : a2 > a1 ? 'Trending up' : 'Trending down';
+        return h('div.section', h('div.card', [
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } }, [h('div', { style: { fontWeight: '600' } }, title), h('div', { style: { color: 'var(--label-2)', fontSize: '.8125rem' } }, dir)]),
+          h('div.num', { style: { font: '700 1.5rem/1.2 var(--rounded)', margin: '2px 0 10px' } }, [fmt(avg), h('small', { style: { fontSize: '.8125rem', color: 'var(--label-2)', fontWeight: '500' } }, ' average')]),
+          h('div', { role: 'img', 'aria-label': `${title}: average ${fmt(avg)}, ${dir.toLowerCase()}`, style: { position: 'relative', display: 'flex', alignItems: 'flex-end', gap: range > 30 ? '1px' : '2px', height: '80px' } }, [
+            goal ? h('i', { style: { position: 'absolute', left: '0', right: '0', bottom: (goal / max * 100) + '%', borderTop: '1.5px dashed var(--label-3, #8e8e93)', opacity: '.6' } }) : null,
+            ...pts.map(x => h('i', { title: x.k, style: { flex: '1', minWidth: '1px', height: x.v == null ? '2px' : Math.max(2, x.v / max * 100) + '%', borderRadius: range > 30 ? '1px' : '3px', background: x.v == null ? 'var(--fill-2)' : goal && x.v >= goal ? color : `color-mix(in srgb, ${color} 55%, var(--fill-2))` } }))]),
+          goal ? h('div', { style: { color: 'var(--label-2)', fontSize: '.75rem', marginTop: '6px' } }, `Dashed line: your goal of ${fmt(goal)}`) : null]));
+      };
+      const days = [...Array(range)].map((_, i) => ui.dayKey(ui.addDays(new Date(), i - range + 1)));
+      box.replaceChildren(...[
+        chart('Sleep', days.map(k => ({ k, v: ns.find(n => n.night === k)?.asleep ?? null })), fmtMin, '#1e6fe0', target()),
+        chart('Steps', days.map(k => ({ k, v: ds.find(d => d.day === k)?.steps ?? null })), v => Math.round(v).toLocaleString(), '#ff9500', 8000),
+        chart('Exercise', days.map(k => ({ k, v: ds.find(d => d.day === k)?.exerciseMin ?? null })), v => Math.round(v) + ' min', '#34c759', 30),
+        chart('Resting Heart Rate', days.map(k => ({ k, v: ds.find(d => d.day === k)?.restingHR ?? null })), v => Math.round(v) + ' bpm', '#ff3b30', 0),
+      ].filter(Boolean));
+    }
+    draw();
+  }
+
+  // Weight and Apple Watch workouts (Brain app 2.2 or later)
+  async function body() {
+    if (!(await native.has('healthWrite'))) return;
+    let ws = [], wo = [];
+    try { [ws, wo] = await Promise.all([native.health.weight(180), native.health.workouts(30)]); } catch { return; }
+    const sec = [];
+    if (ws.length) {
+      const last = ws[ws.length - 1], ago = ws.find(x => x.at >= Date.now() - 31 * 864e5) || ws[0], d = last.lb - ago.lb;
+      sec.push(ui.row({ left: ui.glyph('#30b0c7', 'heart'), title: `${last.lb.toFixed(1)} lb`, sub: `Weighed ${ui.relDay(ui.dayKey(new Date(last.at)))}${ws.length > 1 && ago !== last ? ` · ${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(1)} lb in a month` : ''}`, clamp: false }));
+    }
+    const week = wo.filter(x => x.end >= Date.now() - 7 * 864e5);
+    if (wo.length) sec.push(ui.row({ left: ui.glyph('#34c759', 'flame'), title: `${week.length} workout${week.length === 1 ? '' : 's'} this week`, sub: wo.slice(-3).reverse().map(x => `${x.name} ${Math.round(x.minutes)} min`).join(' · '), clamp: false }));
+    if (sec.length) host.append(ui.section('Body & Workouts', sec, 'From Apple Health, including workouts from your Apple Watch.'));
   }
 
   function hero(n, s, fresh) {

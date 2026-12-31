@@ -49,6 +49,12 @@ export const health = {
   request: () => call('health.request'),
   sleep: days => call('health.sleep', { days }),
   daily: days => call('health.daily', { days }),
+  // Shell 2.2+: write Brain's food and water for a day (replaces what Brain wrote before for that day), read weight and workouts.
+  syncFood: (day, items) => call('health.syncFood', { day, items }),
+  syncWater: (day, oz) => call('health.syncWater', { day, oz }),
+  weight: days => call('health.weight', { days }),
+  workouts: days => call('health.workouts', { days }),
+  saveWorkout: w => call('health.saveWorkout', w),
 };
 export const biometric = reason => call('auth.biometric', { reason });
 // Camera + on-device reading: { text: [lines], barcodes: [..], labels: [{ id, conf }] } or { cancelled: true }

@@ -17,14 +17,15 @@ const cat = id => CATS.find(c => c[0] === id) || CATS[CATS.length - 1];
 const fmt = n => n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 });
 
 export async function mount(el, ctx) {
-  const { ui, db } = ctx; const { h } = ui;
+  const { ui, db, native } = ctx; const { h } = ui;
   const money = db.col('money'), meta = db.meta('money'), billsCol = db.col('bills');
   let bills = [];
   let all = [], settings = await meta.get(), month = new Date(); month.setDate(1);
   // Composer: "12.50 lunch with Sam"
   const inp = h('textarea', { rows: 1, placeholder: 'Spent $12 on lunch', enterkeyhint: 'done', 'aria-label': 'Add spending' });
   const send = h('button.send', { 'aria-label': 'Add', html: ui.icons.send });
-  const p = ui.page(el, { title: 'Money', actions: [{ icon: 'repeat', aria: 'Bills and subscriptions', onclick: billsSheet }, { icon: 'gear', aria: 'Budget', onclick: budgetSheet }], toolbar: h('div.composer.glass', [inp, send]) });
+  const cam = h('button.tool', { 'aria-label': 'Add from a receipt photo', html: ui.icons.camera, onclick: () => receipt() });
+  const p = ui.page(el, { title: 'Money', actions: [{ icon: 'repeat', aria: 'Bills and subscriptions', onclick: billsSheet }, { icon: 'gear', aria: 'Budget', onclick: budgetSheet }], toolbar: h('div.composer.glass', [cam, inp, send]) });
   const host = h('div'); p.content.append(host);
   const quick = () => {
     const t = inp.value.trim(); if (!t) return;
@@ -75,12 +76,14 @@ export async function mount(el, ctx) {
     if (!items.length) { host.append(ui.empty(isNow ? 'Nothing spent yet' : 'Nothing this month', 'Type what you spent below, like “$45 gas” or “groceries 120”. Brain sorts it into a category.', 'money')); return; }
     // Category breakdown
     const byCat = {}; items.filter(x => x.kind !== 'income').forEach(x => { const c = x.category || guessCat(x.note); byCat[c] = (byCat[c] || 0) + (+x.amount || 0); });
+    const catB = settings.catBudgets || {};
+    Object.keys(catB).forEach(c => { if (catB[c] && !(c in byCat)) byCat[c] = 0; });
     const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
-    if (cats.length) host.append(h('div.section', [h('div.head.big', 'Categories'), h('div.card', [
+    if (cats.length) host.append(h('div.section', [h('div.head.big', 'Categories'), h('div.card', { onclick: budgetSheet, style: { cursor: 'pointer' } }, [
       h('div', { style: { display: 'flex', height: '12px', borderRadius: '6px', overflow: 'hidden', gap: '2px', marginBottom: '12px' } }, cats.map(([c, v]) => h('i', { style: { flex: String(v), background: cat(c)[2] } }))),
       ...cats.map(([c, v]) => h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '7px 0' } }, [
         h('i', { style: { width: '10px', height: '10px', borderRadius: '5px', background: cat(c)[2], flex: 'none' } }), h('span', { style: { flex: '1' } }, cat(c)[1]),
-        h('span', { style: { color: 'var(--label-2)', fontSize: '.875rem' } }, Math.round(v / spent * 100) + '%'), h('span.num', { style: { fontWeight: '600', minWidth: '76px', textAlign: 'right' } }, fmt(v))]))])]));
+        h('span', { style: { color: catB[c] && v > catB[c] ? 'var(--red)' : 'var(--label-2)', fontSize: '.875rem' } }, catB[c] ? (v > catB[c] ? `${fmt(v - catB[c])} over` : `of ${fmt(catB[c])}`) : Math.round(v / spent * 100) + '%'), h('span.num', { style: { fontWeight: '600', minWidth: '76px', textAlign: 'right' } }, fmt(v))]))])]));
     // By day
     const days = [...new Set(items.map(x => x.day))].sort().reverse();
     days.forEach(d => {
@@ -156,8 +159,41 @@ export async function mount(el, ctx) {
 
   function budgetSheet() {
     const b = ui.input(settings.budget || '', { type: 'number', inputmode: 'decimal', right: true, placeholder: 'None' });
-    ui.sheet({ title: 'Monthly Budget', short: true, done: 'Save', onDone: () => { settings = { ...settings, budget: +b.value || 0 }; meta.set({ budget: settings.budget }); render(); } })
-      .body.append(ui.section(null, [ui.field('Budget', b)], 'Brain shows how much is left and how much you can spend a day for the rest of the month.'));
+    const cb = settings.catBudgets || {};
+    const per = CATS.filter(c => c[0] !== 'other').map(([id, label]) => [id, label, ui.input(cb[id] || '', { type: 'number', inputmode: 'decimal', right: true, placeholder: 'None' })]);
+    ui.sheet({ title: 'Budgets', done: 'Save', onDone: () => {
+      const catBudgets = Object.fromEntries(per.map(([id, , i]) => [id, +i.value || 0]).filter(([, v]) => v > 0));
+      settings = { ...settings, budget: +b.value || 0, catBudgets }; meta.set({ budget: settings.budget, catBudgets }); render();
+    } }).body.append(ui.section(null, [ui.field('Monthly Budget', b)], 'Brain shows how much is left and how much you can spend a day for the rest of the month.'),
+      ui.section('By Category', per.map(([, label, i]) => ui.field(label, i)), 'Optional. Categories show how much of each budget is left, and turn red when you go over.'));
+  }
+
+  /* ---------- Receipt photo: reads the store and total on your iPhone ---------- */
+  async function receipt() {
+    if (!(await native.has('vision'))) { ui.toast('Receipt photos need the Brain app on your iPhone', { icon: 'info', color: 'var(--orange)' }); return; }
+    const src = await ui.actions('Add a receipt', [{ label: 'Take Photo', value: 'camera' }, { label: 'Choose from Library', value: 'library' }]);
+    if (!src) return;
+    let r; try { r = await native.vision.capture(src); } catch (e) { ui.toast('Could not read the photo'); return; }
+    if (!r || r.cancelled) return;
+    const lines = (r.text || []).map(x => String(x).trim()).filter(Boolean);
+    const amt = x => { const m = x.replace(/[Oo](?=\d)|(?<=\d)[Oo]/g, '0').match(/\$?\s*(\d{1,5}[.,]\d{2})\b/g); return m ? m.map(v => +v.replace(/[^\d.,]/g, '').replace(',', '.')) : []; };
+    // Total: the amount on a TOTAL line (not subtotal), else the amount after it, else the largest amount.
+    let total = 0;
+    for (let i = 0; i < lines.length; i++) {
+      if (/\b(grand\s*)?total\b|amount\s*due|balance\s*due/i.test(lines[i]) && !/sub\s*-?\s*total|total\s*(tax|savings|items?)/i.test(lines[i])) {
+        const a = amt(lines[i]).concat(amt(lines[i + 1] || '')); if (a.length) total = Math.max(total, a[0]);
+      }
+    }
+    if (!total) total = Math.max(0, ...lines.flatMap(amt).filter(v => v < 20000));
+    const store = lines.find(x => /[A-Za-z]{3}/.test(x) && !/receipt|welcome|thank|store\s*#|tel|phone|www\.|\d{3}[-.\s]\d{3}[-.\s]\d{4}|^\d/i.test(x)) || 'Receipt';
+    const name = store.replace(/\s+/g, ' ').replace(/^(.{0,40}).*$/, '$1').trim().replace(/[A-Za-z][A-Za-z'’]*/g, w => w === w.toUpperCase() && w.length > 2 ? w[0] + w.slice(1).toLowerCase() : w);
+    const dm = lines.join(' ').match(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})\b/);
+    let day = ui.dayKey();
+    if (dm) { const y = +dm[3] < 100 ? 2000 + +dm[3] : +dm[3], d = new Date(y, +dm[1] - 1, +dm[2]); if (!isNaN(d) && d <= new Date() && Date.now() - d < 90 * 864e5) day = ui.dayKey(d); }
+    if (!total) { ui.toast('Couldn’t find a total. Type it below.', { icon: 'info', color: 'var(--orange)' }); inp.value = name + ' '; inp.focus(); return; }
+    const d = { amount: total, note: name, kind: 'expense', day, category: guessCat(name + ' ' + lines.slice(0, 6).join(' ')) };
+    const id = money.addLocal(d); ui.haptic('success');
+    ui.toast(`${fmt(total)} at ${name}`, { action: 'Edit', onAction: () => edit({ id, ...d }) });
   }
 
   const unsub = money.watch(list => { all = list; render(); }, { order: null });
