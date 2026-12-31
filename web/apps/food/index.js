@@ -314,7 +314,7 @@ export async function mount(el, ctx) {
       !x.id && recent.length ? ui.section('Recent', recent.map(r => ui.row({ title: r.name, detail: String(r.cal || 0), onclick: () => { name.value = r.name; cal.value = r.cal || ''; pr.value = r.protein || ''; cb.value = r.carbs || ''; ft.value = r.fat || ''; } }))) : null,
       x.id ? ui.section(null, [ui.row({ title: isFav(x.name) ? 'Remove from Favorites' : 'Add to Favorites', tint: true, onclick: () => { toggleFav(x); s.close(); ui.toast(isFav(x.name) ? 'Added to Favorites. It’s one tap from the top of Food.' : 'Removed from Favorites', { icon: 'star' }); } })],
         'Favorites show at the top of Food so you can add them in one tap.') : null,
-      x.id ? ui.section(null, [ui.row({ title: 'Delete', danger: true, onclick: () => { food.remove(x.id); s.close(); } })]) : null);
+      x.id ? ui.section(null, [ui.row({ title: 'Delete', danger: true, onclick: () => { food.remove(x.id); s.close(); ui.toast('Deleted', { icon: 'trash', color: 'var(--red)', action: 'Undo', onAction: () => { const { id: _i, ...rest } = x; food.set(x.id, rest); } }); } })]) : null);
   }
 
   const pending = sessionStorage.getItem('food.describe');

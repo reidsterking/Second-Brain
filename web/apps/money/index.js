@@ -113,7 +113,7 @@ export async function mount(el, ctx) {
     const c = h('select', { 'aria-label': 'Category' }, CATS.map(([v, l]) => h('option', { value: v }, l))); c.value = x.category || guessCat(x.note);
     const s = ui.sheet({ title: 'Edit', done: 'Save', onDone: () => { money.update(x.id, { amount: +amt.value || 0, note: note.value.trim(), day: day.value || x.day, kind: kind.value, category: kind.value === 'income' ? null : c.value }); } });
     s.body.append(ui.section(null, [ui.field('Amount', amt), ui.field('Note', note), ui.field('Date', day), ui.field('Type', kind), ui.field('Category', c)]),
-      h('div.section', h('button.btn.destructive', { onclick: () => { s.close(); money.remove(x.id); ui.toast('Deleted'); } }, 'Delete')));
+      h('div.section', h('button.btn.destructive', { onclick: () => { s.close(); money.remove(x.id); ui.toast('Deleted', { icon: 'trash', color: 'var(--red)', action: 'Undo', onAction: () => { const { id: _i, ...rest } = x; money.set(x.id, rest); } }); } }, 'Delete')));
   }
 
   /* ---------- Bills and subscriptions ---------- */

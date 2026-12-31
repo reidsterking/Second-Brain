@@ -106,7 +106,7 @@ export function mount(el, ctx) {
     s.body.append(ui.section(null, [ui.field('Title', title), ui.field('Type', k), ui.field('Status', st)]), results,
       ui.section(null, [ui.field('From', who), ui.field('Progress', prog), ui.row({ title: 'Rating', right: rate })]),
       ui.section('Notes', [h('div.row', note)]),
-      isNew ? '' : h('div.section', h('button.btn.destructive', { onclick: () => { s.close(); wl.remove(w.id); ui.toast('Deleted'); } }, 'Delete')));
+      isNew ? '' : h('div.section', h('button.btn.destructive', { onclick: () => { s.close(); wl.remove(w.id); ui.toast('Deleted', { icon: 'trash', color: 'var(--red)', action: 'Undo', onAction: () => { const { id: _i, ...rest } = w; wl.set(w.id, rest); } }); } }, 'Delete')));
     if (isNew) setTimeout(() => title.focus(), 350);
     else if (!w.art) runSearch();
   }

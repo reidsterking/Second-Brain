@@ -1,4 +1,4 @@
 {
-  "version": "2.8.3",
-  "notes": "A few more small things.\n\n• Birthdays on February 29 now show up (and remind you) on February 28 in years without a leap day.\n• Today's Coming Up card shows how old someone is turning.\n• In a sheet with one text box, like New List, pressing Return adds it. Escape closes a sheet on a keyboard.\n• Wording fixes: \"1 entry\" instead of \"1 entries\", \"Birthday tomorrow\" instead of \"in 1 days\", and the journal only shows a streak once you have one."
+  "version": "2.8.4",
+  "notes": "Two small things.\n\n• Deleting something in Food, Money or Watchlist now gives you a moment to Undo, like Tasks and Inbox already did.\n• Tap the bar at the top of any screen to jump back to the top, like tapping the clock on an iPhone."
 }

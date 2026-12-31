@@ -113,6 +113,8 @@ export function page(host, opts) {
   const content = h('div'); { const ap = content.append.bind(content); content.append = (...xs) => ap(...xs.filter(x => x != null && x !== false)); }
   body.append(content);
   body.addEventListener('scroll', () => nav.classList.toggle('scrolled', body.scrollTop > 8), { passive: true });
+  // Tap the title bar to scroll back to the top, like the iPhone status bar
+  nav.addEventListener('click', e => { if (!e.target.closest('button,a,input,select') && body.scrollTop > 0) body.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); });
   view.append(nav, body);
   if (opts.toolbar) view.append(opts.toolbar);
   host.append(view);
