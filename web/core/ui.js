@@ -27,6 +27,8 @@ const I = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="curre
 export const icons = {
   back: '<svg viewBox="0 0 12 21" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:19px" aria-hidden="true"><path d="M10 2 2 10.5 10 19"/></svg>',
   plus: I('<path d="M12 5v14M5 12h14"/>', 'stroke-width="2.3"'),
+  star: I('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>'),
+  money: I('<rect x="3" y="6" width="18" height="12.5" rx="2.5"/><circle cx="12" cy="12.25" r="2.6"/>'),
   close: I('<path d="M6 6l12 12M18 6 6 18"/>', 'stroke-width="2.2"'),
   check: I('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'stroke-width="2.4"'),
   chev: '<svg class="chev" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5.5-5 5.5"/></svg>',

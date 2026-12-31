@@ -194,6 +194,20 @@ function startWatchers() {
       id: `habit.${x.id}.${i}`, title: x.name, body: x.cue || 'Time for your habit', category: 'habit', thread: 'habits', url: '#/habits', repeat: r,
     }))));
   }, { order: null }));
+  state.unsubs.push(db.col('people').watch(list => {
+    const now = new Date(), items = [];
+    for (const p of list) {
+      if (!p.birthday) continue;
+      const [m, d] = p.birthday.slice(-5).split('-').map(Number);
+      for (const y of [now.getFullYear(), now.getFullYear() + 1]) {
+        const day = new Date(y, m - 1, d, 9, 0), eve = new Date(y, m - 1, d - 1, 18, 0);
+        const age = p.birthday.length === 10 ? y - +p.birthday.slice(0, 4) : null;
+        if (eve > now && eve - now < 40 * 864e5) items.push({ id: `bday.${p.id}.eve`, title: `${p.name}’s birthday is tomorrow`, body: age ? `Turning ${age}.` : 'A good time to plan something.', at: +eve, url: `#/people/${p.id}`, thread: 'people' });
+        if (day > now && day - now < 40 * 864e5) items.push({ id: `bday.${p.id}`, title: `It’s ${p.name}’s birthday`, body: age ? `${p.name} turns ${age} today.` : 'Send them a note.', at: +day, url: `#/people/${p.id}`, thread: 'people' });
+      }
+    }
+    notify.setSource('people', items);
+  }, { order: null }));
   state.unsubs.push(db.col('nudges').watch(list => {
     notify.setSource('assistant', list.filter(n => !n.dismissed && n.fireAt > Date.now()).map(n => ({ id: 'nudge.' + n.id, title: n.title, body: n.body || '', at: n.fireAt, url: n.url || '#/assistant', thread: 'assistant' })));
   }, { order: null }));
