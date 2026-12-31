@@ -12,6 +12,12 @@
 		<string>api.open-meteo.com</string>
 		<string>geocoding-api.open-meteo.com</string>
 	</array>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Brain reads your sleep, steps, heart rate and workouts to show your health and give you tips. Nothing is written to Health.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Brain shows your calendars, including shared family calendars, alongside your tasks and plans.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to unlock your Brain.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Weather uses your location to show local conditions.</string>
 	<key>UIStatusBarStyle</key>
