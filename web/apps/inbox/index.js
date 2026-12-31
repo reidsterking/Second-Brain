@@ -6,7 +6,7 @@ import * as ai from '/core/ai.js';
 const DEST = {
   task: { label: 'Task', color: '#007aff', icon: 'tasks' },
   note: { label: 'Note', color: '#ffcc00', icon: 'notes' },
-  journal: { label: 'Journal', color: '#af52de', icon: 'journal' },
+  journal: { label: 'Journal', color: '#2c2c2e', icon: 'journal' },
   food: { label: 'Food', color: '#30b0c7', icon: 'food' },
   money: { label: 'Money', color: '#34c759', icon: 'money' },
   watchlist: { label: 'Watchlist', color: '#ff2d55', icon: 'watchlist' },

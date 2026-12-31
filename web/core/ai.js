@@ -4,11 +4,14 @@
 import { call, capabilities } from './native.js';
 
 export async function status() {
+  if (localStorage.getItem('brain.ai') === '0') return 'off';
   const c = await capabilities();
-  return c.ai || 'unsupported';
+  if (!c.shell) return 'unsupported';
+  try { return (await call('ai.status')) || c.ai || 'unsupported'; } catch { return c.ai || 'unsupported'; } // live: the model may finish downloading while Brain is open
 }
 export const statusText = s => ({
   available: 'Apple Intelligence is on',
+  off: 'Turned off in Brain Settings',
   notEnabled: 'Turn on Apple Intelligence in iPhone Settings',
   modelNotReady: 'Apple Intelligence is still downloading',
   deviceNotEligible: 'This device does not support Apple Intelligence',

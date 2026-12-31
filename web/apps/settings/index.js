@@ -3,9 +3,12 @@ import { auth } from '/core/firebase.js';
 import { signOut } from '/vendor/firebase.js';
 import { checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus } from '/core/updater.js';
 import { WALLPAPERS } from '/core/boot.js';
+import * as ai from '/core/ai.js';
+import { flush as flushNotify, setSource } from '/core/notify.js';
 
 export async function mount(el, ctx) {
-  const { ui, db } = ctx; const { h } = ui;
+  const { ui, db, native } = ctx; const { h } = ui;
+  const ls = (k, d) => localStorage.getItem(k) ?? d;
   const profile = db.meta('profile');
   let prof = {};
   let lastResult = null;
@@ -20,10 +23,21 @@ export async function mount(el, ctx) {
         title: prof.name || 'Your Name', sub: user.email, chevron: true, onclick: () => ctx.go('profile') })]),
       ui.section(null, [
         ui.row({ left: ui.glyph('#8e8e93', gear), title: 'Software Update', right: updBadge, chevron: true, onclick: () => ctx.go('update') }),
-        ui.row({ left: ui.glyph('#32ade6', wall), title: 'Wallpaper', chevron: true, onclick: () => ctx.go('wallpaper') }),
-        ui.row({ left: ui.glyph('#34c759', person), title: 'Profile & Targets', chevron: true, onclick: () => ctx.go('profile') }),
       ]),
       ui.section(null, [
+        ui.row({ left: ui.glyph('#ff3b30', 'bell'), title: 'Notifications', chevron: true, onclick: () => ctx.go('notifications') }),
+        ui.row({ left: ui.glyph('#00a5a8', 'sparkle'), title: 'Apple Intelligence', chevron: true, onclick: () => ctx.go('intelligence') }),
+        ui.row({ left: ui.glyph('#ff2d55', 'heart'), title: 'Health', chevron: true, onclick: () => ctx.go('health') }),
+        ui.row({ left: ui.glyph('#34c759', 'lock'), title: 'Face ID & Privacy', chevron: true, onclick: () => ctx.go('privacy') }),
+      ]),
+      ui.section(null, [
+        ui.row({ left: ui.glyph('#32ade6', wall), title: 'Wallpaper', chevron: true, onclick: () => ctx.go('wallpaper') }),
+        ui.row({ left: ui.glyph('#007aff', grid), title: 'Home Screen', chevron: true, onclick: () => ctx.go('homescreen') }),
+        ui.row({ left: ui.glyph('#007aff', access), title: 'Motion & Haptics', chevron: true, onclick: () => ctx.go('feel') }),
+        ui.row({ left: ui.glyph('#ff9500', person), title: 'Profile & Targets', chevron: true, onclick: () => ctx.go('profile') }),
+      ]),
+      ui.section(null, [
+        ui.row({ left: ui.glyph('#8e8e93', 'share'), title: 'Your Data', chevron: true, onclick: () => ctx.go('data') }),
         ui.row({ left: ui.glyph('#007aff', info), title: 'About', detail: installedVersion, chevron: true, onclick: () => ctx.go('about') }),
       ]),
       ui.section(null, [ui.row({ title: 'Sign Out', danger: true, onclick: async () => {
@@ -96,6 +110,100 @@ export async function mount(el, ctx) {
       ui.section('Units', [ui.field('Temperature', unit)]));
   }
 
+
+  const sub = (title) => ui.page(el, { title, back: () => ctx.go(), backLabel: 'Settings', large: false });
+  const gap = () => h('div', { style: { height: '12px' } });
+
+  async function notificationsView() {
+    const p = sub('Notifications'); p.content.append(gap());
+    let st = null; try { st = await native.notifications.status(); } catch {}
+    if (!native.isNative()) p.content.append(ui.section(null, [ui.row({ title: 'Notifications come from the Brain iPhone app', sub: 'Open Brain on your iPhone to turn them on.', clamp: false })]));
+    else if (!st?.authorized) p.content.append(ui.section(null, [ui.row({ title: 'Allow Notifications', tint: true, onclick: async () => { await native.notifications.request().catch(() => {}); notificationsView(); } })], 'Brain needs permission to remind you. If you said no before, turn it on in iPhone Settings → Notifications → Brain.'));
+    const apps = [['tasks', 'Tasks', 'Reminders you set on tasks'], ['habits', 'Habits', 'Habit reminder times'], ['people', 'People', 'Birthdays, the night before and the morning of'], ['assistant', 'Assistant', 'Check-ins and nudges']];
+    p.content.append(ui.section('Allow From', apps.map(([id, name, what]) => ui.row({ title: name, sub: what, right: ui.toggle(ls('brain.notify.' + id, '1') !== '0', v => { localStorage.setItem('brain.notify.' + id, v ? '1' : '0'); flushNotify?.(); }) }))));
+    const q = JSON.parse(ls('brain.quiet', 'null'));
+    const hours = [...Array(24)].map((_, i) => [i, new Date(2000, 0, 1, i).toLocaleTimeString([], { hour: 'numeric' })]);
+    const sel = (v, on) => { const s = h('select', {}, hours.map(([x, l]) => h('option', { value: x }, l))); s.value = v; s.onchange = () => on(+s.value); return s; };
+    const saveQ = v => { localStorage.setItem('brain.quiet', JSON.stringify(v)); flushNotify?.(); };
+    const rows = [ui.row({ title: 'Quiet Hours', right: ui.toggle(!!q, v => { saveQ(v ? { from: 22, to: 7 } : null); if (!v) localStorage.removeItem('brain.quiet'); notificationsView(); }) })];
+    if (q) rows.push(ui.field('From', sel(q.from, v => saveQ({ ...q, from: v }))), ui.field('To', sel(q.to, v => saveQ({ ...q, to: v }))));
+    p.content.append(ui.section(null, rows, 'One-time reminders that land in quiet hours wait until they end. Flagged tasks still come through.'));
+    if (st?.authorized) p.content.append(ui.section(null, [ui.row({ title: 'Send a Test Notification', tint: true, onclick: async () => {
+      setSource('test', [{ id: 'test.' + Date.now(), title: 'Brain', body: 'Notifications are working.', at: Date.now() + 6000, url: '#/settings/notifications', priority: true }]);
+      flushNotify?.(); ui.toast('Arriving in a few seconds', { icon: 'bell' });
+    } })]));
+  }
+
+  async function intelligenceView() {
+    const p = sub('Apple Intelligence'); p.content.append(gap());
+    const st = await ai.status();
+    p.content.append(ui.section(null, [
+      ui.row({ title: 'Use Apple Intelligence', right: ui.toggle(ls('brain.ai', '1') !== '0', v => { localStorage.setItem('brain.ai', v ? '1' : '0'); intelligenceView(); }) }),
+      ui.row({ title: 'Status', detail: st === 'available' ? 'Ready' : st === 'off' ? 'Off' : 'Not available', sub: st === 'available' ? null : ai.statusText(st), clamp: false })],
+      'Runs on your iPhone, for free. Nothing you type leaves your phone. Brain uses it to understand what you type in Food, Inbox and Assistant, and to suggest clearer wording. It never changes anything without asking you.'));
+    p.content.append(ui.section('Works Without It', [ui.row({ title: 'Reminders, notes, “What’s on today?”, calorie lookups, workout plans and sleep scores', clamp: false })]));
+  }
+
+  function healthView() {
+    const p = sub('Health'); p.content.append(gap());
+    const t = h('select', { 'aria-label': 'Sleep goal' }, [420, 450, 480, 510, 540].map(m => h('option', { value: m }, `${Math.floor(m / 60)}h${m % 60 ? ' 30m' : ''}`)));
+    t.value = ls('brain.sleepTarget', '480'); t.onchange = () => localStorage.setItem('brain.sleepTarget', t.value);
+    p.content.append(ui.section(null, [ui.field('Sleep Goal', t)], 'Used for your sleep score and tonight’s bedtime.'),
+      ui.section(null, [ui.row({ title: 'Connect Apple Health', tint: true, onclick: async () => { try { await native.health.request(); localStorage.setItem('brain.healthAsked', '1'); ui.toast('Done'); } catch (e) { ui.toast(String(e.message || e)); } } })],
+        'To change what Brain can read, go to iPhone Settings → Health → Data Access & Devices → Brain. Health data stays on your iPhone and is never uploaded.'));
+  }
+
+  async function privacyView() {
+    const p = sub('Face ID & Privacy'); p.content.append(gap());
+    const caps = await native.capabilities();
+    const kind = caps.biometry === 'touchID' ? 'Touch ID' : 'Face ID';
+    p.content.append(ui.section(null, [ui.row({ title: `Lock Brain with ${kind}`, right: ui.toggle(ls('brain.faceLock', '0') === '1', async v => {
+      if (v) { try { if (!(await native.biometric(`Turn on ${kind} for Brain`))) throw 0; } catch { ui.toast(`${kind} didn’t work`); privacyView(); return; } }
+      localStorage.setItem('brain.faceLock', v ? '1' : '0');
+    }) })], native.isNative() ? `Brain asks for ${kind} when you come back after 5 minutes away.` : 'Available in the Brain iPhone app.'),
+      ui.section('Where Your Data Lives', [
+        ui.row({ title: 'Tasks, notes, food, money and the rest', sub: 'Your private Firebase account. Only your login can read it.', clamp: false }),
+        ui.row({ title: 'Calendar and Apple Health', sub: 'Read on your iPhone only. Never uploaded.', clamp: false }),
+        ui.row({ title: 'Apple Intelligence', sub: 'Runs on your iPhone. Nothing is sent anywhere.', clamp: false })]));
+  }
+
+  function feelView() {
+    const p = sub('Motion & Haptics'); p.content.append(gap());
+    p.content.append(ui.section(null, [
+      ui.row({ title: 'Reduce Motion', right: ui.toggle(ls('brain.reduceMotion', '0') === '1', v => { localStorage.setItem('brain.reduceMotion', v ? '1' : '0'); document.documentElement.classList.toggle('reduce-motion', v); }) })],
+      'Swaps zooms and slides for simple fades. Brain also follows Reduce Motion in iPhone Settings.'),
+      ui.section(null, [ui.row({ title: 'Haptics', right: ui.toggle(ls('brain.haptics', '1') !== '0', v => { localStorage.setItem('brain.haptics', v ? '1' : '0'); if (v) ui.haptic('success'); }) })], 'Small taps when you check things off, switch tabs and swipe.'));
+  }
+
+  function homescreenView() {
+    const p = sub('Home Screen'); p.content.append(gap());
+    const hidden = new Set(JSON.parse(ls('brain.hidden', '[]')));
+    const dock = new Set(ctx.registry.dock || []);
+    const apps = ctx.registry.apps.filter(a => a.id !== 'settings' && !dock.has(a.id));
+    p.content.append(ui.section('Show on Home Screen', apps.map(a => ui.row({ left: h('span.glyph', { style: { '--gc': a.color }, html: `<img src="/icons/${a.id}.svg" alt="" style="width:18px;height:18px">` }), title: a.name,
+      right: ui.toggle(!hidden.has(a.id), v => { v ? hidden.delete(a.id) : hidden.add(a.id); localStorage.setItem('brain.hidden', JSON.stringify([...hidden])); window.dispatchEvent(new Event('brain:home-dirty')); }) })),
+      'Hidden apps still work. Find them with Search on the Home screen. The dock holds Today, Inbox, Tasks and Calendar.'));
+  }
+
+  function dataView() {
+    const p = sub('Your Data'); p.content.append(gap());
+    const COLS = ['tasks', 'notes', 'habits', 'food', 'workouts', 'journal', 'goals', 'inbox', 'money', 'watchlist', 'people', 'ai_messages', 'ai_suggestions', 'nudges'];
+    const status = h('div');
+    p.content.append(ui.section(null, [ui.row({ title: 'Export Everything', sub: 'A JSON file of all your Brain data', tint: true, onclick: async () => {
+      status.textContent = 'Gathering…';
+      const out = { exportedAt: new Date().toISOString(), version: installedVersion };
+      for (const c of COLS) { try { out[c] = await db.col(c).list({ order: null }); } catch { out[c] = []; } }
+      for (const m of ['profile', 'workout', 'money']) { try { out['meta.' + m] = await db.meta(m).get(); } catch {} }
+      const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+      const name = `brain-export-${ui.dayKey()}.json`;
+      const file = new File([blob], name, { type: 'application/json' });
+      status.textContent = `${COLS.reduce((n, c) => n + out[c].length, 0)} items ready.`;
+      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch {} }
+      const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove();
+    } })], null), h('div.section', h('div.foot', status)),
+      ui.section(null, [ui.row({ title: 'Saved on this iPhone', sub: 'Preferences like wallpaper, quiet hours and hidden apps are saved per device.', clamp: false })]));
+  }
+
   async function about() {
     const p = ui.page(el, { title: 'About', back: () => ctx.go(), backLabel: 'Settings', large: false });
     const info = await workerStatus();
@@ -109,10 +217,19 @@ export async function mount(el, ctx) {
       ui.row({ title: 'Storage used', detail: est ? (est.usage / 1048576).toFixed(1) + ' MB' : '—' }),
       ui.row({ title: 'Offline storage', detail: persisted ? 'Protected' : 'Standard' }),
       ui.row({ title: 'Account', detail: auth.currentUser.email }),
-    ]), ui.section(null, [ui.row({ title: 'Reload App', tint: true, onclick: () => location.reload() })]));
+    ]));
+    const caps = await native.capabilities();
+    if (caps.shell) {
+      const left = caps.signingExpiry ? Math.ceil((caps.signingExpiry - Date.now()) / 864e5) : null;
+      p.content.append(ui.section('iPhone App', [
+        ui.row({ title: 'App Version', detail: caps.shell }),
+        left != null ? ui.row({ title: 'App Signature', detail: left > 0 ? `${left} day${left === 1 ? '' : 's'} left` : 'Expired', tint: left <= 2 }) : null].filter(Boolean),
+        left != null ? 'With a free Apple developer account the iPhone app must be re-signed every 7 days. Ask Claude to “re-sign Brain” with your iPhone near your Mac.' : null));
+    }
+    p.content.append( ui.section(null, [ui.row({ title: 'Reload App', tint: true, onclick: () => location.reload() })]));
   }
 
-  const views = { update, wallpaper, profile: profileView, about };
+  const views = { update, wallpaper, profile: profileView, about, notifications: notificationsView, intelligence: intelligenceView, health: healthView, privacy: privacyView, feel: feelView, homescreen: homescreenView, data: dataView };
   function route(path) { (views[path[0]] || main)(); }
   route(ctx.path);
   profile.get().then(p => { prof = p; if (!ctx.path[0] || ctx.path[0] === 'profile') route(ctx.path); });
@@ -122,3 +239,5 @@ const gear = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2
 const wall = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg>';
 const person = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>';
 const info = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M12 11v6M12 7.5v.5"/></svg>';
+const grid = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>';
+const access = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="4.5" r="1.6"/><path d="M5 8.5l7 1.5 7-1.5M12 10v4.5l-3 6M12 14.5l3 6"/></svg>';

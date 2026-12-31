@@ -1,6 +1,6 @@
 // People: the folks in your life, what you know about them, birthdays and keeping in touch.
 // Data: people { name, relation, birthday?: 'MM-DD' | 'YYYY-MM-DD', notes, facts: [{ text, at }], lastContact?: ms, every?: days }
-const COLORS = ['#a2845e', '#ff2d55', '#5856d6', '#30b0c7', '#34c759', '#af52de', '#007aff', '#a2845e'];
+const COLORS = ['#a2845e', '#ff2d55', '#ff9500', '#30b0c7', '#34c759', '#00a5a8', '#007aff', '#a2845e'];
 const EVERY = [[0, 'Never'], [7, 'Every Week'], [14, 'Every 2 Weeks'], [30, 'Every Month'], [90, 'Every 3 Months']];
 
 export const nextBirthday = (b, from = new Date()) => {
@@ -57,7 +57,7 @@ export function mount(el, ctx) {
     const info = [];
     if (nb) info.push(ui.row({ left: ui.glyph('#ff2d55', 'heart'), title: 'Birthday', detail: `${nb.date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${nb.turns ? ` · turns ${nb.turns}` : ''}`, sub: nb.days ? `In ${nb.days} day${nb.days === 1 ? '' : 's'}` : 'Today!' }));
     info.push(ui.row({ left: ui.glyph('#ff9500', 'clock'), title: 'Last Talked', detail: x.lastContact ? ui.ago(x.lastContact) : 'Not yet' }));
-    info.push(ui.row({ left: ui.glyph('#5856d6', 'bell'), title: 'Keep in Touch', detail: (EVERY.find(e => e[0] === (x.every || 0)) || EVERY[0])[1], chevron: true, onclick: () => edit(x) }));
+    info.push(ui.row({ left: ui.glyph('#ff9500', 'bell'), title: 'Keep in Touch', detail: (EVERY.find(e => e[0] === (x.every || 0)) || EVERY[0])[1], chevron: true, onclick: () => edit(x) }));
     p.content.append(ui.section(null, info));
     const facts = (x.facts || []).slice().sort((a, b) => b.at - a.at);
     p.content.append(ui.section('Things to Remember', facts.length ? facts.map(f => {

@@ -1,6 +1,6 @@
 // Watchlist: movies, shows, books and podcasts to get to, in progress, and finished (with a rating).
 // Data: watchlist { title, kind: 'movie'|'show'|'book'|'podcast', status: 'want'|'doing'|'done', rating?: 1-5, note?, who?, doneAt? }
-const KINDS = [['movie', 'Movie', '#ff2d55'], ['show', 'Show', '#5856d6'], ['book', 'Book', '#ff9500'], ['podcast', 'Podcast', '#af52de']];
+const KINDS = [['movie', 'Movie', '#ff2d55'], ['show', 'Show', '#007aff'], ['book', 'Book', '#ff9500'], ['podcast', 'Podcast', '#00a5a8']];
 const STATUS = [['want', 'Up Next'], ['doing', 'In Progress'], ['done', 'Finished']];
 const DOING = { movie: 'Watching', show: 'Watching', book: 'Reading', podcast: 'Listening' };
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" fill="currentColor"/></svg>';

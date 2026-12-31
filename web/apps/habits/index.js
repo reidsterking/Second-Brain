@@ -1,6 +1,6 @@
 // Habits with reminders.
 // Data: habits { name, color, log: { 'YYYY-MM-DD': true }, archived, cue?, remind?: [{ hour, minute, weekday? }] }
-const COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#5856d6', '#af52de'];
+const COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#a2845e', '#ff6482'];
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function mount(el, ctx) {
@@ -19,7 +19,7 @@ export function mount(el, ctx) {
     const today = ui.dayKey();
     const done = all.filter(x => x.log?.[today]).length;
     host.append(h('div.stat-grid', [
-      h('div.stat', [h('div.k', { style: { '--dot': 'var(--indigo)' } }, [h('i'), 'Today']), h('div.v.num', [String(done), h('small', ` of ${all.length}`)])]),
+      h('div.stat', [h('div.k', { style: { '--dot': '#ff6482' } }, [h('i'), 'Today']), h('div.v.num', [String(done), h('small', ` of ${all.length}`)])]),
       h('div.stat', [h('div.k', { style: { '--dot': 'var(--orange)' } }, [h('i'), 'Best Streak']), h('div.v.num', [String(Math.max(0, ...all.map(streak))), h('small', ' days')])])]));
     if (!all.length) { host.append(ui.empty('No habits yet', 'Add something you want to do every day, and Brain can remind you.', 'check')); return; }
     const days = [...Array(7)].map((_, i) => ui.addDays(new Date(), i - 6));

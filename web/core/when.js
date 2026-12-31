@@ -12,7 +12,7 @@ function parseTime(s) {
     let h = +m[1], min = +(m[2] || 0); const ap = (m[3] || '').toLowerCase();
     if (ap.startsWith('p') && h < 12) h += 12; if (ap.startsWith('a') && h === 12) h = 0;
     if (!ap && h < 7) h += 12; // "at 5" means 5pm
-    return { h, min, match: m[0] };
+    return { h, min, match: m[0], ap: !!ap };
   }
   for (const [w, h] of [['noon', 12], ['midnight', 0], ['morning', 9], ['afternoon', 15], ['evening', 18], ['tonight', 20]]) {
     const r = new RegExp('\\b(?:this\\s+|in the\\s+)?' + w + '\\b', 'i'); const mm = s.match(r);
@@ -24,7 +24,7 @@ function parseTime(s) {
 export function parseWhen(text, now = new Date()) {
   let s = ' ' + text + ' ';
   const cut = frag => { s = s.replace(frag, ' '); };
-  let repeat = null, date = null;
+  let repeat = null, date = null, tonight = false;
 
   // Repeats
   let m = s.match(new RegExp('\\bevery\\s+(day|morning|evening|night|weekday|' + dayRe + ')\\b', 'i'));
@@ -50,7 +50,7 @@ export function parseWhen(text, now = new Date()) {
   // Day words
   const base = new Date(now); base.setSeconds(0, 0);
   if ((m = s.match(/\btoday\b/i))) { date = new Date(base); cut(m[0]); }
-  else if ((m = s.match(/\btonight\b/i))) { date = new Date(base); }
+  else if ((m = s.match(/\btonight\b/i))) { date = new Date(base); cut(m[0]); tonight = true; }
   else if ((m = s.match(/\btomorrow\b|\btmrw\b|\btmr\b/i))) { date = new Date(base); date.setDate(date.getDate() + 1); cut(m[0]); }
   else if ((m = s.match(/\bnext week\b/i))) { date = new Date(base); date.setDate(date.getDate() + ((8 - date.getDay()) % 7 || 7)); cut(m[0]); }
   else if ((m = s.match(new RegExp('\\b(?:on\\s+)?(next\\s+)?' + dayRe + '\\b', 'i')))) {
@@ -70,9 +70,19 @@ export function parseWhen(text, now = new Date()) {
   const t = parseTime(s);
   if (t) {
     cut(t.match);
+    const sameDay = !date || date.toDateString() === now.toDateString();
     if (!date) { date = new Date(base); }
-    date.setHours(t.h, t.min, 0, 0);
+    let hh = t.h;
+    // "at 8" with no am/pm: tonight/evening means pm; later today means the next 8 that hasn't passed.
+    if (!t.ap && !t.soft && hh >= 7 && hh <= 11) {
+      if (tonight || /\b(evening|night)\b/i.test(text)) hh += 12;
+      else if (sameDay && new Date(date).setHours(hh, t.min, 0, 0) <= +now && new Date(date).setHours(hh + 12, t.min, 0, 0) > +now) hh += 12;
+    }
+    date.setHours(hh, t.min, 0, 0);
     if (date <= now && !/\btoday\b/i.test(text)) date.setDate(date.getDate() + 1); // "at 9am" later today, else tomorrow
+  } else if (tonight) {
+    date.setHours(20, 0, 0, 0);
+    if (date <= now) date = new Date(now.getTime() + 36e5);
   } else if (date) {
     date.setHours(9, 0, 0, 0); // a day with no time: 9am
     date.allDay = true;

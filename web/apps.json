@@ -14,7 +14,7 @@
     {
       "id": "inbox",
       "name": "Inbox",
-      "color": "#5e5ce6"
+      "color": "#ef5a24"
     },
     {
       "id": "tasks",
@@ -27,6 +27,11 @@
       "color": "#ff3b30"
     },
     {
+      "id": "assistant",
+      "name": "Assistant",
+      "color": "#00a5a8"
+    },
+    {
       "id": "notes",
       "name": "Notes",
       "color": "#ffcc00"
@@ -34,7 +39,7 @@
     {
       "id": "habits",
       "name": "Habits",
-      "color": "#5856d6"
+      "color": "#ff6482"
     },
     {
       "id": "health",
@@ -54,7 +59,7 @@
     {
       "id": "journal",
       "name": "Journal",
-      "color": "#af52de"
+      "color": "#2c2c2e"
     },
     {
       "id": "goals",
@@ -79,7 +84,7 @@
     {
       "id": "watchlist",
       "name": "Watchlist",
-      "color": "#1c1c1e"
+      "color": "#d4a017"
     },
     {
       "id": "settings",

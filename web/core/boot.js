@@ -96,7 +96,7 @@ function brief() {
     if (next) items.push(['var(--red)', `${next.title} · ${ui.timeStr(next.start)}`]);
     if (tasks.length) items.push(['#64d2ff', tasks.length === 1 ? `1 task: ${tasks[0].title}` : `${tasks.length} tasks · first: ${tasks[0].title}`]);
     else items.push(['#64d2ff', 'No tasks due today']);
-    if (hab && hab.total) items.push(['#bf5af2', hab.done === hab.total ? 'All habits done' : `${hab.done} of ${hab.total} habits done`]);
+    if (hab && hab.total) items.push(['#ff6482', hab.done === hab.total ? 'All habits done' : `${hab.done} of ${hab.total} habits done`]);
     el.innerHTML = '';
     el.append(h('div.brief', [
       h('div', [h('div.w-eyebrow', d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })),
@@ -308,8 +308,9 @@ function closeApp() {
   cur.win.style.transform = '';
   const frames = zoomFrames(cur.id, false);
   if (start) frames[0].transform = start;
-  if (reduceMotion()) { cur.win.remove(); return; }
-  cur.win.animate(frames, { duration: 420, easing: EASE, fill: 'forwards' }).finished.then(() => cur.win.remove());
+  const done = () => { cur.win.remove(); if (state.homeDirty) { state.homeDirty = false; homeScreen(); } };
+  if (reduceMotion()) { done(); return; }
+  cur.win.animate(frames, { duration: 420, easing: EASE, fill: 'forwards' }).finished.then(done);
   state.renderBrief?.();
 }
 // Swipe up from the bottom edge to go home; the window follows your finger.
@@ -356,6 +357,7 @@ async function updateCheck() {
     if (r.available && autoUpdate.get() && !state.current) { ui.toast(`Installing update ${r.latest.version}`, { icon: 'clock' }); await installUpdate(); }
   } catch (e) { /* offline or server unreachable */ }
 }
+window.addEventListener('brain:home-dirty', () => { state.homeDirty = true; });
 window.addEventListener('brain:update-status', e => setBadge('settings', e.detail.available ? 1 : 0));
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { lockedAt = Date.now(); return; }

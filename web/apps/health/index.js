@@ -42,7 +42,7 @@ export function mount(el, ctx) {
   }
 
   function hero(n, s, fresh) {
-    const colors = { deep: '#3634a3', core: '#5e5ce6', rem: '#64d2ff', awake: '#ff9f0a' };
+    const colors = { deep: '#0a3d91', core: '#1e6fe0', rem: '#64d2ff', awake: '#ff9f0a' };
     const total = n.staged ? n.deep + n.core + n.rem + n.awake : 0;
     host.append(h('div.section', h('div.card', [
       h('div', { style: { display: 'flex', gap: '18px', alignItems: 'center' } }, [
@@ -63,7 +63,7 @@ export function mount(el, ctx) {
   function tipRow(t) {
     const btn = t.remind ? h('button.chip', { style: { background: 'var(--fill-2)', height: '32px', fontSize: '.8125rem' }, onclick: e => { e.stopPropagation(); remind(t); } }, 'Remind Me')
       : t.habit ? h('button.chip', { style: { background: 'var(--fill-2)', height: '32px', fontSize: '.8125rem' }, onclick: e => { e.stopPropagation(); habit(t); } }, 'Add Habit') : null;
-    return ui.row({ left: ui.glyph('#5e5ce6', 'moon'), title: t.title, sub: t.why, clamp: false, right: btn });
+    return ui.row({ left: ui.glyph('#1e6fe0', 'moon'), title: t.title, sub: t.why, clamp: false, right: btn });
   }
   async function remind(t) {
     const m = ((t.remind.minute % 1440) + 1440) % 1440;
@@ -76,7 +76,7 @@ export function mount(el, ctx) {
   async function habit(t) {
     const hs = await db.col('habits').list({ order: null }).catch(() => []);
     if (hs.some(x => !x.archived && x.name.toLowerCase() === t.habit.toLowerCase())) { ui.toast('Already a habit'); return; }
-    db.col('habits').addLocal({ name: t.habit, color: '#5e5ce6', log: {}, archived: false });
+    db.col('habits').addLocal({ name: t.habit, color: '#1e6fe0', log: {}, archived: false });
     ui.toast('Added to Habits', { action: 'Open', onAction: () => { location.hash = '#/habits'; } });
   }
 

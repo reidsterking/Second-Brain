@@ -13,7 +13,7 @@
   --segment-track: rgba(118,118,128,.12); --segment-selected: #fff; --switch-off: #e9e9eb;
   --glass-bg: rgba(255,255,255,.55); --glass-border: rgba(255,255,255,.6); --glass-highlight: rgba(255,255,255,.7);
   --red: #ff3b30; --red-fill: #de332a; --orange: #ff9500; --yellow: #ffcc00; --green: #34c759; --mint: #00c8b3;
-  --teal: #30b0c7; --cyan: #00c0e8; --blue: #007aff; --indigo: #5856d6; --purple: #af52de; --pink: #ff2d55; --gray: #8e8e93;
+  --teal: #30b0c7; --cyan: #00c0e8; --blue: #007aff; --indigo: #0a5fd6; --purple: #0a9396; --pink: #ff2d55; --gray: #8e8e93;
   --tint: var(--accent); --tint-text: var(--accent-text);
   --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
   --ease: cubic-bezier(.32,.72,0,1); --dur: .38s;
@@ -32,7 +32,7 @@
     --segment-track: rgba(118,118,128,.24); --segment-selected: #636366; --switch-off: #39393d;
     --glass-bg: rgba(30,30,32,.55); --glass-border: rgba(255,255,255,.12); --glass-highlight: rgba(255,255,255,.12);
     --red: #ff453a; --red-fill: #d83b31; --orange: #ff9f0a; --yellow: #ffd60a; --green: #30d158; --mint: #00dac3;
-    --teal: #40c8e0; --cyan: #3cd3fe; --blue: #0a84ff; --indigo: #5e5ce6; --purple: #bf5af2; --pink: #ff375f;
+    --teal: #40c8e0; --cyan: #3cd3fe; --blue: #0a84ff; --indigo: #4d8dff; --purple: #2cc8c1; --pink: #ff375f;
   }
 }
 @media (prefers-contrast: more) {
@@ -65,10 +65,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .wallpaper::after { background: radial-gradient(70% 50% at 40% 96%, var(--wp-c) 0%, transparent 70%),
   radial-gradient(40% 30% at 70% 70%, var(--wp-d) 0%, transparent 70%); animation: drift 52s ease-in-out infinite alternate-reverse; }
 @keyframes drift { from { transform: translate3d(-3%, -2%, 0) scale(1.02); } to { transform: translate3d(3%, 2%, 0) scale(1.08); } }
-.wallpaper[data-phase="dawn"]  { --wp-base: #2a1d3f; --wp-a: #ff9a76; --wp-b: #f6607e; --wp-c: #6c5ce7; --wp-d: #ffc59e; }
+.wallpaper[data-phase="dawn"]  { --wp-base: #1d2a44; --wp-a: #ff9a76; --wp-b: #f6607e; --wp-c: #3d7be0; --wp-d: #ffc59e; }
 .wallpaper[data-phase="day"]   { --wp-base: #0e4c8a; --wp-a: #4fc3ff; --wp-b: #7ae1d1; --wp-c: #2f6bff; --wp-d: #b4f0ff; }
-.wallpaper[data-phase="dusk"]  { --wp-base: #2b1336; --wp-a: #ff8a3d; --wp-b: #d9437a; --wp-c: #5a2d91; --wp-d: #ffb35c; }
-.wallpaper[data-phase="night"] { --wp-base: #070a1f; --wp-a: #3a3fd8; --wp-b: #7b3fe4; --wp-c: #0f5ba8; --wp-d: #23206b; }
+.wallpaper[data-phase="dusk"]  { --wp-base: #2a1a14; --wp-a: #ff8a3d; --wp-b: #d9437a; --wp-c: #2d4f91; --wp-d: #ffb35c; }
+.wallpaper[data-phase="night"] { --wp-base: #070a1f; --wp-a: #2546c8; --wp-b: #0b7fa8; --wp-c: #0f5ba8; --wp-d: #13305f; }
 .wallpaper[data-phase="graphite"] { --wp-base: #111114; --wp-a: #3a3a40; --wp-b: #26262b; --wp-c: #1d1d22; --wp-d: #2e2e34; }
 .wallpaper[data-phase="forest"] { --wp-base: #062a22; --wp-a: #1fbf8f; --wp-b: #0d6e5b; --wp-c: #0a3f5c; --wp-d: #59d39e; }
 

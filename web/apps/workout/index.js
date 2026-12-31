@@ -29,6 +29,7 @@ export async function mount(el, ctx) {
         h('span', { style: { width: '6px', height: '6px', borderRadius: '3px', background: done ? (on ? '#fff' : 'var(--green)') : ses.kind === 'train' ? (on ? 'rgba(255,255,255,.5)' : 'var(--fill)') : 'transparent' } })]);
     }));
     const ses = sessionFor(sel, prof, prof.swaps), k = ui.dayKey(sel), isToday = k === ui.dayKey();
+    { const t = sessionFor(new Date(), prof, prof.swaps); localStorage.setItem('brain.todayWorkout', JSON.stringify({ day: ui.dayKey(), title: t.title })); }
     const logged = all.find(w => w.day === k);
     const card = h('div.section', h('div.card', [
       h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } }, [

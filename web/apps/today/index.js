@@ -29,7 +29,7 @@ export async function mount(el, ctx) {
         w ? h('button', { onclick: () => open('#/weather'), style: { color: 'var(--label-2)', fontSize: '.9375rem' } }, `${Math.round(w.temp)}° ${w.cond || ''}`) : null]),
       h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr' } }, [
         ring((doneT) / Math.max(1, doneT + openT), 'var(--blue)', `${doneT}/${doneT + openT}`, 'Tasks'),
-        ring(hs.length ? doneH / hs.length : 0, 'var(--indigo)', `${doneH}/${hs.length}`, 'Habits'),
+        ring(hs.length ? doneH / hs.length : 0, '#ff6482', `${doneH}/${hs.length}`, 'Habits'),
         ring(cal / target, 'var(--teal)', cal >= 1000 ? (cal / 1000).toFixed(1) + 'k' : String(cal), 'Calories')]),
     ])));
   }
@@ -57,7 +57,7 @@ export async function mount(el, ctx) {
     slots.habits.append(h('div', { style: { marginBottom: '26px' } }, [
       h('div.section-title', { style: { padding: '0 20px 10px' } }, 'Habits'),
       h('div.chips', hs.map(hb => { const on = !!hb.log?.[today];
-        return h('button.chip' + (on ? '.on' : ''), { style: { '--tint': 'var(--indigo)' }, 'aria-pressed': String(on), onclick: () => { ui.haptic(on ? 'light' : 'success'); db.col('habits').update(hb.id, { ['log.' + today]: !on }); } },
+        return h('button.chip' + (on ? '.on' : ''), { style: { '--tint': '#ff6482' }, 'aria-pressed': String(on), onclick: () => { ui.haptic(on ? 'light' : 'success'); db.col('habits').update(hb.id, { ['log.' + today]: !on }); } },
           [on ? h('span', { html: ui.icons.check, style: { display: 'inline-flex', width: '16px', height: '16px' } }) : null, hb.name]); }))]));
   }, { order: 'createdAt', dir: 'asc' }));
 
@@ -75,7 +75,7 @@ export async function mount(el, ctx) {
   }, { order: null }));
 
   db.col('journal').get(today).then(e => {
-    slots.journal.append(ui.section('Journal', [ui.row({ left: ui.glyph('#af52de', '<img src="/icons/journal.svg" alt="">'), title: e ? 'Today’s entry' : 'How was today?', sub: e?.body ? e.body.slice(0, 90) : 'A few lines is enough.', chevron: true, onclick: () => open('#/journal/' + today) })], null, { big: true }));
+    slots.journal.append(ui.section('Journal', [ui.row({ left: ui.glyph('#2c2c2e', '<img src="/icons/journal.svg" alt="">'), title: e ? 'Today’s entry' : 'How was today?', sub: e?.body ? e.body.slice(0, 90) : 'A few lines is enough.', chevron: true, onclick: () => open('#/journal/' + today) })], null, { big: true }));
   }).catch(() => {});
 
   unsubs.push(db.col('goals').watch(list => {

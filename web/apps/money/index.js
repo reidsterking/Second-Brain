@@ -4,9 +4,9 @@ export const CATS = [
   ['food', 'Food & Drink', '#ff9500', /\b(lunch|dinner|breakfast|coffee|starbucks|restaurant|pizza|burger|taco|chipotle|mcdonald|bar|drinks?|beer|food|doordash|uber eats|cafe|sushi)\b/],
   ['groceries', 'Groceries', '#34c759', /\b(grocer(y|ies)|costco|walmart|target|kroger|safeway|aldi|trader joe|whole foods|heb|publix|market)\b/],
   ['transport', 'Gas & Transport', '#007aff', /\b(gas|fuel|uber|lyft|parking|toll|bus|train|car wash|oil change|tire)\b/],
-  ['bills', 'Bills', '#5856d6', /\b(rent|mortgage|electric|water|internet|phone bill|insurance|utilities|subscription|netflix|spotify|hulu|gym)\b/],
+  ['bills', 'Bills', '#636366', /\b(rent|mortgage|electric|water|internet|phone bill|insurance|utilities|subscription|netflix|spotify|hulu|gym)\b/],
   ['shopping', 'Shopping', '#ff2d55', /\b(amazon|clothes|shoes|shirt|store|mall|bought|gift)\b/],
-  ['fun', 'Fun', '#af52de', /\b(movie|concert|game|tickets?|bowling|golf|trip|hotel|vacation)\b/],
+  ['fun', 'Fun', '#ffcc00', /\b(movie|concert|game|tickets?|bowling|golf|trip|hotel|vacation)\b/],
   ['health', 'Health', '#ff3b30', /\b(doctor|dentist|pharmacy|medicine|cvs|walgreens|copay|vitamins?)\b/],
   ['other', 'Other', '#8e8e93', null],
 ];
