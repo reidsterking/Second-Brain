@@ -122,7 +122,7 @@ export function mount(el, ctx) {
       const overdue = open.filter(x => x.due && x.due < t && !x.repeat).sort(byWhen), due = open.filter(x => x.due === t || (x.repeat && x.due <= t)).sort(byWhen);
       if (overdue.length) listHost.append(ui.section('Overdue', overdue.map(taskRow), null, overdue.length > 1 ? { action: { label: 'Move to Today', onclick: () => {
         const prev = overdue.map(x => [x.id, x.due, x.remindAt]); overdue.forEach(x => { const p = { due: t }; if (x.remindAt) { const a = new Date(x.remindAt), d = new Date(); d.setHours(a.getHours(), a.getMinutes(), 0, 0); p.remindAt = +d; } tasks.update(x.id, p); });
-        ui.haptic('success'); ui.toast(`Moved ${overdue.length} tasks to today`, { action: 'Undo', onAction: () => prev.forEach(([id, due, ra]) => tasks.update(id, { due, remindAt: ra ?? null })) }); } } } : {}));
+        ui.haptic('success'); ui.toast(`Moved ${overdue.length} task${overdue.length === 1 ? '' : 's'} to today`, { action: 'Undo', onAction: () => prev.forEach(([id, due, ra]) => tasks.update(id, { due, remindAt: ra ?? null })) }); } } } : {}));
       if (due.length) listHost.append(ui.section('Today', due.map(taskRow)));
       const doneToday = mine.filter(x => x.done && x.doneAt && ui.dayKey(x.doneAt) === t);
       if (doneToday.length) listHost.append(ui.section('Completed Today', doneToday.map(taskRow)));

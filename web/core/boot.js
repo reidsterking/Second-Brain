@@ -2,7 +2,7 @@
 import { nextDue, daysUntil, money as fmtMoney } from '/core/bills.js';
 import { promptFor } from '/core/prompts.js';
 import { parseWhen } from '/core/when.js';
-import { weekMet, completeTask } from '/core/progress.js';
+import { weekMet, completeTask, bdayIn } from '/core/progress.js';
 import { auth } from './firebase.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail } from '../vendor/firebase.js';
 import { db } from './db.js';
@@ -230,9 +230,8 @@ function startWatchers() {
     const now = new Date(), items = [];
     for (const p of list) {
       if (!p.birthday) continue;
-      const [m, d] = p.birthday.slice(-5).split('-').map(Number);
       for (const y of [now.getFullYear(), now.getFullYear() + 1]) {
-        const day = new Date(y, m - 1, d, 9, 0), eve = new Date(y, m - 1, d - 1, 18, 0);
+        const day = bdayIn(p.birthday, y, 9), eve = new Date(+bdayIn(p.birthday, y, 18) - 864e5);
         const age = p.birthday.length === 10 ? y - +p.birthday.slice(0, 4) : null;
         if (eve > now && eve - now < 40 * 864e5) items.push({ id: `bday.${p.id}.eve`, title: `${p.name}’s birthday is tomorrow`, body: age ? `Turning ${age}.` : 'A good time to plan something.', at: +eve, url: `#/people/${p.id}`, thread: 'people' });
         if (day > now && day - now < 40 * 864e5) items.push({ id: `bday.${p.id}`, title: `It’s ${p.name}’s birthday`, body: age ? `${p.name} turns ${age} today.` : 'Send them a note.', at: +day, url: `#/people/${p.id}`, thread: 'people' });

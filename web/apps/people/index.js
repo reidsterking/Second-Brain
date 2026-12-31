@@ -5,12 +5,12 @@
 const COLORS = ['#a2845e', '#ff2d55', '#ff9500', '#30b0c7', '#34c759', '#00a5a8', '#007aff', '#a2845e'];
 const EVERY = [[0, 'Never'], [7, 'Every Week'], [14, 'Every 2 Weeks'], [30, 'Every Month'], [90, 'Every 3 Months']];
 
+import { bdayIn } from '/core/progress.js';
 export const nextBirthday = (b, from = new Date()) => {
   if (!b) return null;
-  const [m, d] = b.slice(-5).split('-').map(Number);
   const t = new Date(from); t.setHours(0, 0, 0, 0);
-  let x = new Date(t.getFullYear(), m - 1, d);
-  if (x < t) x = new Date(t.getFullYear() + 1, m - 1, d);
+  let x = bdayIn(b, t.getFullYear());
+  if (x < t) x = bdayIn(b, t.getFullYear() + 1);
   return { date: x, days: Math.round((x - t) / 864e5), turns: b.length === 10 ? x.getFullYear() - +b.slice(0, 4) : null };
 };
 
@@ -112,7 +112,7 @@ export function mount(el, ctx) {
         ...(g.given ? [] : [{ label: 'Given', color: 'var(--green)', onclick: () => people.update(x.id, { gifts: x.gifts.map(y => y === g ? { ...y, given: Date.now() } : y) }) }]),
         { label: 'Delete', color: 'var(--red)', onclick: () => { const before = x.gifts; people.update(x.id, { gifts: before.filter(y => y !== g) }); ui.toast('Deleted', { action: 'Undo', onAction: () => people.update(x.id, { gifts: before }) }); } }]);
       return r;
-    }) : [ui.row({ title: 'No ideas yet', sub: nb && nb.days <= 45 ? `Birthday in ${nb.days} days. Jot down ideas as they come up.` : 'When they mention something they want, save it here.', clamp: false })], gifts.length ? 'Swipe left to mark one as given.' : null, { action: { label: 'Add', onclick: () => addGift(x) } }));
+    }) : [ui.row({ title: 'No ideas yet', sub: nb && nb.days <= 45 ? `Birthday ${nb.days === 0 ? 'today' : nb.days === 1 ? 'tomorrow' : `in ${nb.days} days`}. Jot down ideas as they come up.` : 'When they mention something they want, save it here.', clamp: false })], gifts.length ? 'Swipe left to mark one as given.' : null, { action: { label: 'Add', onclick: () => addGift(x) } }));
     if (x.phone || x.email) p.content.append(ui.section('Contact', [x.phone ? ui.row({ title: 'Phone', detail: x.phone, onclick: () => reach(x, 'call') }) : null, x.email ? ui.row({ title: 'Email', detail: x.email, onclick: () => { location.href = 'mailto:' + x.email; } }) : null].filter(Boolean)));
     if (x.notes) p.content.append(ui.section('Notes', [ui.row({ title: x.notes, clamp: false })]));
   }

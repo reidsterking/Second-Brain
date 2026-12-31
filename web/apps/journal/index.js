@@ -57,7 +57,7 @@ export function mount(el, ctx) {
     const days = new Set(all.map(e => e.day)); let n = 0, d = new Date();
     if (!days.has(ui.dayKey(d))) d = ui.addDays(d, -1);
     while (days.has(ui.dayKey(d))) { n++; d = ui.addDays(d, -1); }
-    return `${all.length} entries · ${n}-day streak`;
+    if (!all.length) return ""; return `${all.length} ${all.length === 1 ? 'entry' : 'entries'}` + (n > 1 ? ` · ${n}-day streak` : n === 1 ? ' · Wrote today' : '');
   }
   async function open(day) {
     editing = day;

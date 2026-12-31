@@ -3,6 +3,7 @@ import { fetchWeather } from '/apps/weather/index.js';
 import { describeAt } from '/core/when.js';
 import { habitDoneToday, goalPct, completeTask } from '/core/progress.js';
 import { nextDue, daysUntil } from '/core/bills.js';
+import { nextBirthday } from '/apps/people/index.js';
 
 export async function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
@@ -93,10 +94,8 @@ export async function mount(el, ctx) {
     const rows = [], now = new Date();
     for (const x of people) {
       if (!x.birthday) continue;
-      const [m, d] = x.birthday.slice(-5).split('-').map(Number);
-      let b = new Date(now.getFullYear(), m - 1, d); if (b < new Date(now.getFullYear(), now.getMonth(), now.getDate())) b.setFullYear(b.getFullYear() + 1);
-      const n = Math.round((b - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-      if (n <= 2) rows.push(ui.row({ left: ui.glyph('#ff2d55', 'gift'), title: `${x.name}’s birthday`, sub: n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : b.toLocaleDateString(undefined, { weekday: 'long' }), chevron: true, onclick: () => open('#/people/' + x.id) }));
+      const nb = nextBirthday(x.birthday, now), b = nb.date, n = nb.days;
+      if (n <= 2) rows.push(ui.row({ left: ui.glyph('#ff2d55', 'gift'), title: `${x.name}’s birthday`, detail: nb.turns ? `Turns ${nb.turns}` : null, sub: n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : b.toLocaleDateString(undefined, { weekday: 'long' }), chevron: true, onclick: () => open('#/people/' + x.id) }));
     }
     for (const b of bills) { const d = nextDue(b); if (!d) continue; const n = daysUntil(d); if (n <= 2) rows.push(ui.row({ left: ui.glyph('#636366', 'repeat'), title: b.name, sub: n < 0 ? 'Overdue' : n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : 'Due ' + d.toLocaleDateString(undefined, { weekday: 'long' }), detail: (+b.amount || 0).toLocaleString(undefined, { style: 'currency', currency: 'USD' }), chevron: true, onclick: () => open('#/money') })); }
     if (rows.length) slots.soon.append(ui.section('Coming Up', rows, null, { big: true }));

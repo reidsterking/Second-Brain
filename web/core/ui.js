@@ -202,6 +202,14 @@ export function sheet(opts) {
     h('div.mid', opts.title || ''), h('div.right', doneBtn)]);
   s.append(h('div.grabber'), head, body);
   overlay.onclick = close;
+  // Return in a sheet with a single text field presses Done
+  if (opts.onDone) body.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT' || e.target.type === 'search' || e.defaultPrevented) return;
+    if (body.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea').length !== 1) return;
+    e.preventDefault(); doneBtn.click();
+  });
+  // Escape closes (hardware keyboards)
+  s.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
   layer().append(overlay, s);
   under?.classList.add('sheet-under');
   if (!reduceMotion()) {

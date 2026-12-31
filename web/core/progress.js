@@ -1,3 +1,5 @@
+/** A birthday's date in a given year; Feb 29 birthdays land on Feb 28 when it isn't a leap year. */
+export const bdayIn = (b, y, h = 0, min = 0) => { const [m, d] = b.slice(-5).split('-').map(Number); const last = new Date(y, m, 0).getDate(); return new Date(y, m - 1, Math.min(d, last), h, min); };
 // Shared "how far along" math, so Today, Habits and Goals always agree.
 import { dayKey, addDays } from './ui.js';
 
