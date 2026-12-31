@@ -1,4 +1,4 @@
 {
-  "version": "1.0.3",
-  "notes": "Reliability: sturdier sign-in on iPhone, Settings works offline, no more blank journal entries, new goals open right away, and a repair button if the app ever fails to start."
+  "version": "1.0.4",
+  "notes": "Your brain is now private to you: the lock screen no longer offers new accounts. (Also the first update shipped straight from GitHub.)"
 }

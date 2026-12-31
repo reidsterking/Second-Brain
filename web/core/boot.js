@@ -48,7 +48,7 @@ function lockScreen() {
     e.preventDefault(); err.textContent = ''; go.disabled = true;
     try { mode === 'in' ? await signInWithEmailAndPassword(auth, email.value.trim(), pass.value) : await createUserWithEmailAndPassword(auth, email.value.trim(), pass.value); clearInterval(timer); }
     catch (ex) { err.textContent = msg(ex); } finally { go.disabled = false; }
-  } }, [email, pass, err, go, toggleMode, reset]);
+  } }, [email, pass, err, go, reset]); // sign-ups are disabled in Firebase; toggleMode kept for a future reset
   root.append(h('div.wallpaper', { style: { background: wallpaper() } }), h('div.lock', [date, clock, form]));
 }
 
