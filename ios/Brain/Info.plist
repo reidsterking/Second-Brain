@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>reids-brain-app.web.app</string>
+		<string>reids-brain-app.firebaseapp.com</string>
+		<string>firestore.googleapis.com</string>
+		<string>identitytoolkit.googleapis.com</string>
+		<string>securetoken.googleapis.com</string>
+		<string>api.open-meteo.com</string>
+		<string>geocoding-api.open-meteo.com</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Weather uses your location to show local conditions.</string>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleDefault</string>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<false/>
+	<key>UIRequiresFullScreen</key>
+	<false/>
+</dict>
+</plist>

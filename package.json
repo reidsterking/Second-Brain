@@ -1,0 +1,14 @@
+{
+  "name": "reids-brain",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "esbuild tools/vendor-entry.js --bundle --format=esm --minify --outfile=web/vendor/firebase.js",
+    "release": "node tools/release.mjs",
+    "serve": "node tools/release.mjs && npx serve web -l 5055"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "firebase": "^11.0.0"
+  }
+}

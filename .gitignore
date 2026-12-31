@@ -1,0 +1,8 @@
+node_modules/
+.firebase/
+*.log
+.DS_Store
+ios/build/
+ios/**/xcuserdata/
+web/version.json
+web/core/build.js

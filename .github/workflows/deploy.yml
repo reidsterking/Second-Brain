@@ -1,0 +1,36 @@
+# Ships the app. A push to main deploys. A push to a claude/* branch (from Claude Code on your phone)
+# is merged into main first, then deployed. Phones pick it up from Settings > Software Update.
+name: Deploy
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: deploy, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Merge claude/* branch into main
+        if: startsWith(github.ref_name, 'claude/')
+        run: |
+          git config user.name "brain-bot"; git config user.email "brain-bot@users.noreply.github.com"
+          git checkout main
+          git merge --no-edit "origin/${GITHUB_REF_NAME}"
+          git push origin main
+          git push origin --delete "${GITHUB_REF_NAME}" || true
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Syntax check
+        run: for f in web/core/*.js web/apps/*/*.js web/sw.js; do node --check "$f"; done
+      - name: Build release manifest
+        run: node tools/release.mjs
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_REIDS_BRAIN_APP }}
+          projectId: reids-brain-app
+          channelId: live
