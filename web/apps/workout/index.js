@@ -1,32 +1,86 @@
-// Workout log. Data: workouts { day, name, exercises: [{ name, sets: [{ reps, weight }] }], notes }
-export function mount(el, ctx) {
+// Workout: a plan for every day built from your equipment, plus a set-by-set log.
+// Data: workouts { day, name, exercises: [{ name, sets: [{ reps, weight }] }], notes, planDay? }
+//       meta/workout { equipment: [...], days: 2-6, goal: 'strength'|'muscle'|'fit', minutes, swaps: { key: exerciseName } }
+import { EQUIPMENT, sessionFor, options, parseEquipment } from './library.js';
+
+export async function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
   const workouts = db.col('workouts');
-  let all = [], editing = null;
-  const unsub = workouts.watch(list => { all = list; if (!editing) home(); }, { order: 'createdAt' });
+  const meta = db.meta('workout');
+  let all = [], editing = null, prof = await meta.get(), sel = new Date(), at = ctx.path[0] || '';
+  const unsub = workouts.watch(list => { all = list; if (!editing && !at) home(); }, { order: 'createdAt' });
   const vol = w => (w.exercises || []).reduce((s, e) => s + e.sets.reduce((a, x) => a + (+x.reps || 0) * (+x.weight || 0), 0), 0);
   const knownExercises = () => [...new Set(all.flatMap(w => (w.exercises || []).map(e => e.name)).filter(Boolean))].sort();
+  const saveProf = patch => { prof = { ...prof, ...patch }; meta.set(patch); };
 
   function home() {
     editing = null;
-    const p = ui.page(el, { title: 'Workout' });
-    const weekAgo = ui.dayKey(ui.addDays(new Date(), -6));
-    const week = all.filter(w => w.day >= weekAgo);
-    p.content.append(h('div.stat-grid', [
-      h('div.stat', [h('div.k', 'This week'), h('div.v', [String(week.length), h('small', ' workouts')])]),
-      h('div.stat', [h('div.k', 'Week volume'), h('div.v', [Math.round(week.reduce((s, w) => s + vol(w), 0)).toLocaleString(), h('small', ' lb')])])]),
-      h('div.section', h('button.btn', { style: { background: 'var(--green)' }, onclick: start }, 'Start Workout')));
-    if (!all.length) { p.content.append(ui.empty('No workouts yet', 'Start one and log sets as you go.')); return; }
-    p.content.append(ui.section('History', all.slice(0, 60).map(w => ui.row({ title: w.name || 'Workout', sub: `${(w.exercises || []).length} exercises · ${Math.round(vol(w)).toLocaleString()} lb`, detail: ui.relDay(w.day), chevron: true, onclick: () => ctx.go(w.id) }))));
+    if (!prof.equipment) return setup(true);
+    const p = ui.page(el, { title: 'Workout', actions: [{ icon: 'gear', aria: 'Plan settings', onclick: () => ctx.go('setup') }] });
+    const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - start.getDay());
+    const days = [...Array(7)].map((_, i) => ui.addDays(start, i));
+    const doneDays = new Set(all.map(w => w.day));
+    const strip = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: '4px', margin: '0 12px 16px' } }, days.map(d => {
+      const ses = sessionFor(d, prof, prof.swaps), k = ui.dayKey(d), on = k === ui.dayKey(sel), done = doneDays.has(k);
+      return h('button', { 'aria-label': `${d.toLocaleDateString(undefined, { weekday: 'long' })}: ${ses.title}${done ? ', done' : ''}`, 'aria-pressed': String(on), onclick: () => { ui.haptic('selection'); sel = d; home(); },
+        style: { padding: '8px 0', borderRadius: '14px', background: on ? 'var(--green)' : 'var(--bg-cell)', color: on ? '#fff' : 'var(--label)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', minHeight: '64px' } }, [
+        h('span', { style: { fontSize: '.6875rem', fontWeight: '600', opacity: on ? '.9' : '.6' } }, d.toLocaleDateString(undefined, { weekday: 'narrow' })),
+        h('span.num', { style: { fontWeight: '700' } }, String(d.getDate())),
+        h('span', { style: { width: '6px', height: '6px', borderRadius: '3px', background: done ? (on ? '#fff' : 'var(--green)') : ses.kind === 'train' ? (on ? 'rgba(255,255,255,.5)' : 'var(--fill)') : 'transparent' } })]);
+    }));
+    const ses = sessionFor(sel, prof, prof.swaps), k = ui.dayKey(sel), isToday = k === ui.dayKey();
+    const logged = all.find(w => w.day === k);
+    const card = h('div.section', h('div.card', [
+      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } }, [
+        h('div', [h('div', { style: { fontSize: '.8125rem', color: 'var(--label-2)', fontWeight: '600', textTransform: 'uppercase' } }, ui.relDay(k)), h('div', { style: { font: '700 1.5rem/1.2 var(--font)', marginTop: '2px' } }, ses.title)]),
+        h('span.pill', `${ses.exercises.length} moves · ~${prof.minutes || 45} min`)]),
+      h('div', { style: { marginTop: '12px' } }, ses.exercises.map((e, i) => h('button', { onclick: () => exSheet(e), style: { display: 'flex', width: '100%', textAlign: 'left', gap: '12px', alignItems: 'center', padding: '10px 0', borderTop: i ? '.5px solid var(--separator)' : '0' } }, [
+        h('span.num', { style: { width: '26px', height: '26px', borderRadius: '13px', background: 'var(--fill-2)', display: 'grid', placeItems: 'center', fontSize: '.8125rem', fontWeight: '700', flex: 'none' } }, String(i + 1)),
+        h('span', { style: { flex: '1' } }, e.name), h('span', { style: { color: 'var(--label-2)', fontSize: '.9375rem' } }, e.sets > 1 ? `${e.sets} × ${e.reps}` : e.reps)]))),
+      h('button.btn', { style: { marginTop: '14px', background: 'var(--green)' }, onclick: () => logged ? ctx.go(logged.id) : startFrom(ses, k) }, logged ? 'Open Log' : isToday ? 'Start Workout' : 'Log This Workout')]));
+    const weekAgo = ui.dayKey(ui.addDays(new Date(), -6)), week = all.filter(w => w.day >= weekAgo);
+    p.content.append(strip, card, h('div.stat-grid', [
+      h('div.stat', [h('div.k', { style: { '--dot': 'var(--green)' } }, [h('i'), 'This Week']), h('div.v.num', [String(week.length), h('small', ' workouts')])]),
+      h('div.stat', [h('div.k', { style: { '--dot': 'var(--orange)' } }, [h('i'), 'Volume']), h('div.v.num', [Math.round(week.reduce((s, w) => s + vol(w), 0)).toLocaleString(), h('small', ' lb')])])]));
+    if (all.length) p.content.append(ui.section('History', all.slice(0, 30).map(w => ui.row({ title: w.name || 'Workout', sub: `${(w.exercises || []).length} exercises · ${Math.round(vol(w)).toLocaleString()} lb`, detail: ui.relDay(w.day), chevron: true, onclick: () => ctx.go(w.id) }))));
     const prs = {};
-    all.forEach(w => (w.exercises || []).forEach(e => e.sets.forEach(s => { if (+s.weight > (prs[e.name]?.weight || 0)) prs[e.name] = { weight: +s.weight, reps: s.reps, day: w.day }; })));
+    all.forEach(w => (w.exercises || []).forEach(e => e.sets.forEach(s => { if (+s.weight > (prs[e.name]?.weight || 0)) prs[e.name] = { weight: +s.weight, reps: s.reps }; })));
     const keys = Object.keys(prs).filter(Boolean).sort();
-    if (keys.length) p.content.append(ui.section('Personal records', keys.map(k => ui.row({ title: k, detail: `${prs[k].weight} lb × ${prs[k].reps}` }))));
+    if (keys.length) p.content.append(ui.section('Personal Records', keys.map(k => ui.row({ title: k, detail: `${prs[k].weight} lb × ${prs[k].reps}` }))));
   }
-  function start() {
-    const id = workouts.addLocal({ day: ui.dayKey(), name: ['Push', 'Pull', 'Legs', 'Upper', 'Lower', 'Full Body'][new Date().getDay() % 6] + ' Day', exercises: [], notes: '' });
+  function exSheet(e) {
+    const s = ui.sheet({ title: e.name, short: true });
+    const alts = e.key ? options(e.slot, ['bodyweight', ...(prof.equipment || [])]).filter(o => o[0] !== e.name) : [];
+    s.body.append(h('div.section', h('div.card', [h('div', { style: { fontWeight: '600', marginBottom: '6px' } }, e.sets > 1 ? `${e.sets} sets × ${e.reps}` : e.reps), h('div', { style: { color: 'var(--label-2)', lineHeight: '1.4' } }, e.cue)])),
+      alts.length ? ui.section('Swap For', alts.slice(0, 6).map(o => ui.row({ title: o[0], sub: o[3], clamp: false, onclick: () => { saveProf({ swaps: { ...(prof.swaps || {}), [e.key]: o[0] } }); s.close(); home(); ui.toast('Swapped'); } }))) : null);
+  }
+  function startFrom(ses, day) {
+    const last = name => { for (const w of all) { const ex = (w.exercises || []).find(x => x.name === name); if (ex) return ex.sets; } return null; };
+    const id = workouts.addLocal({ day, name: ses.title, planDay: day, notes: '', exercises: ses.exercises.filter(e => e.slot !== 'mobility').map(e => {
+      const prev = last(e.name);
+      return { name: e.name, target: e.sets > 1 ? `${e.sets} × ${e.reps}` : e.reps, sets: [...Array(e.sets)].map((_, i) => ({ reps: '', weight: '', hint: prev?.[i] ? `${prev[i].weight || 0}×${prev[i].reps || 0}` : '' })) };
+    }) });
     ctx.go(id);
   }
+
+  function setup(first) {
+    at = 'setup';
+    const p = ui.page(el, { title: first ? 'Your Plan' : 'Plan Settings', back: first ? null : () => ctx.go(), backLabel: 'Workout', large: !!first, subtitle: first ? 'Tell Brain what you have and it builds a workout for every day.' : null });
+    let eq = new Set(prof.equipment || []);
+    const tell = h('textarea.field-big', { placeholder: 'e.g. I have dumbbells and a bench, but no barbell', rows: 2, style: { minHeight: '64px' } });
+    const eqList = h('div');
+    const drawEq = () => { eqList.innerHTML = ''; eqList.append(ui.section('Equipment', EQUIPMENT.filter(([id]) => id !== 'bodyweight').map(([id, label]) => ui.row({ title: label, right: ui.toggle(eq.has(id), v => { v ? eq.add(id) : eq.delete(id); saveProf({ equipment: [...eq] }); }) })), 'Bodyweight moves are always included.')); };
+    tell.addEventListener('change', () => { if (!tell.value.trim()) return; eq = new Set(parseEquipment(tell.value, [...eq])); saveProf({ equipment: [...eq] }); tell.value = ''; drawEq(); ui.toast('Equipment updated'); });
+    p.content.append(
+      h('div.section', [h('div.head', 'Tell Brain'), tell]),
+      h('div', [h('div.section', h('div.head', 'Goal')), ui.segmented([['strength', 'Strength'], ['muscle', 'Muscle'], ['fit', 'Fitness']], prof.goal || 'muscle', v => saveProf({ goal: v }))]),
+      h('div', [h('div.section', { style: { marginBottom: '8px' } }, h('div.head', 'Training days a week')), ui.segmented([[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], prof.days || 4, v => saveProf({ days: v }))]),
+      h('div', [h('div.section', { style: { marginBottom: '8px' } }, h('div.head', 'Time per workout')), ui.segmented([[30, '30 min'], [45, '45 min'], [60, '60 min']], prof.minutes || 45, v => saveProf({ minutes: v }))]),
+      eqList, h('div.section', h('div.foot', 'Days off are active recovery: an easy walk or ride plus mobility, so every day has something.')));
+    drawEq();
+    if (first) p.content.append(h('div.section', h('button.btn', { style: { background: 'var(--green)' }, onclick: () => { saveProf({ equipment: [...eq], goal: prof.goal || 'muscle', days: prof.days || 4, minutes: prof.minutes || 45 }); at = ''; home(); } }, 'Build My Plan')));
+  }
+
   async function open(id) {
     const w0 = all.find(x => x.id === id) || await workouts.get(id);
     if (!w0) { ctx.go(); return; }
@@ -45,15 +99,15 @@ export function mount(el, ctx) {
         const prev = all.find(x => x.id !== id && (x.exercises || []).some(e => e.name === ex.name));
         const prevSets = prev?.exercises.find(e => e.name === ex.name)?.sets;
         const rows = ex.sets.map((s, j) => {
-          const reps = h('input.inline', { type: 'number', inputmode: 'numeric', value: s.reps ?? '', placeholder: prevSets?.[j]?.reps ?? 'reps', style: 'text-align:center' });
-          const wt = h('input.inline', { type: 'number', inputmode: 'decimal', value: s.weight ?? '', placeholder: prevSets?.[j]?.weight ?? 'lb', style: 'text-align:center' });
+          const reps = h('input.inline', { type: 'number', inputmode: 'numeric', value: s.reps ?? '', placeholder: prevSets?.[j]?.reps ?? (s.hint ? s.hint.split('×')[1] : 'reps'), style: 'text-align:center' });
+          const wt = h('input.inline', { type: 'number', inputmode: 'decimal', value: s.weight ?? '', placeholder: prevSets?.[j]?.weight ?? (s.hint ? s.hint.split('×')[0] : 'lb'), style: 'text-align:center' });
           reps.oninput = () => { s.reps = reps.value; save(); }; wt.oninput = () => { s.weight = wt.value; save(); };
           return h('div.row', [h('span', { style: { color: 'var(--label2)', width: '44px' } }, 'Set ' + (j + 1)), wt, h('span', { style: { color: 'var(--label3)' } }, '×'), reps,
             h('button', { style: { color: 'var(--label3)', fontSize: '20px', padding: '0 4px' }, 'aria-label': 'Remove set', onclick: () => { ex.sets.splice(j, 1); save(); draw(); } }, '−')]);
         });
         host.append(ui.section(null, [h('div.row', [nm, h('button.nav-btn', { style: { color: 'var(--red)', fontSize: '15px' }, onclick: async () => { if (await ui.confirmDelete('this exercise')) { w.exercises.splice(i, 1); save(); draw(); } } }, 'Remove')]),
           ...rows, ui.row({ title: '+ Add Set', tint: true, onclick: () => { const l = ex.sets[ex.sets.length - 1]; ex.sets.push({ reps: l?.reps ?? '', weight: l?.weight ?? '' }); save(); draw(); } })],
-          prevSets ? `Last time: ${prevSets.map(s => `${s.weight || 0}×${s.reps || 0}`).join(', ')}` : null));
+          [ex.target ? `Target: ${ex.target}` : null, prevSets ? `Last time: ${prevSets.map(s => `${s.weight || 0}×${s.reps || 0}`).join(', ')}` : null].filter(Boolean).join(' · ') || null));
       });
       host.append(h('div.section', h('button.btn.secondary', { onclick: () => { w.exercises.push({ name: '', sets: [{ reps: '', weight: '' }] }); save(); draw(); } }, 'Add Exercise')));
     };
@@ -63,7 +117,7 @@ export function mount(el, ctx) {
     return () => save.flush();
   }
   let flush = null;
-  async function route(path) { flush?.(); flush = null; if (path[0]) flush = await open(path[0]); else home(); }
+  async function route(path) { flush?.(); flush = null; at = path[0] || ''; if (path[0] === 'setup') setup(false); else if (path[0]) flush = await open(path[0]); else home(); }
   route(ctx.path);
   return { route, unmount: () => { flush?.(); unsub(); } };
 }
