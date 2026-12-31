@@ -7,7 +7,7 @@ import * as ui from './ui.js';
 import { h, icons } from './ui.js';
 import * as native from './native.js';
 import * as notify from './notify.js';
-import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus } from './updater.js';
+import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus, recordUpdate } from './updater.js';
 
 const root = document.getElementById('root');
 // The shell never scrolls; focus changes (keyboard, sheets) can nudge it, so pin it.
@@ -445,7 +445,7 @@ async function updateCheck() {
     if (navigator.serviceWorker?.controller && !(await workerStatus())) navigator.serviceWorker.controller.postMessage({ type: 'install' });
     const r = await checkForUpdate(reg.apps);
     setBadge('settings', r.available ? 1 : 0);
-    if (r.available && autoUpdate.get() && !state.current) { ui.toast(`Installing update ${r.latest.version}`, { icon: 'clock' }); await installUpdate(); }
+    if (r.available && autoUpdate.get() && !state.current) { ui.toast(`Installing update ${r.latest.version}`, { icon: 'clock' }); await installUpdate(undefined, 'auto'); }
   } catch (e) { /* offline or server unreachable */ }
 }
 window.addEventListener('brain:home-dirty', () => { state.homeDirty = true; });
@@ -464,7 +464,8 @@ onAuthStateChanged(auth, user => {
     native.drainEvents();
     refreshEvents(); setInterval(refreshEvents, 10 * 60e3);
     faceLock();
-    if (sessionStorage.getItem('brain.justUpdated')) { sessionStorage.removeItem('brain.justUpdated'); ui.toast(`Updated to ${installedVersion}`); }
+    const just = sessionStorage.getItem('brain.justUpdated');
+    if (just) { sessionStorage.removeItem('brain.justUpdated'); recordUpdate(just); ui.toast(just === 'auto' ? `Updated to ${installedVersion} automatically` : `Updated to ${installedVersion}`); }
     setTimeout(updateCheck, 1500);
   });
 });

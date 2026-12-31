@@ -1,7 +1,7 @@
 // Settings: Software Update (installs new releases), profile, wallpaper, account.
 import { auth } from '/core/firebase.js';
 import { signOut } from '/vendor/firebase.js';
-import { checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus } from '/core/updater.js';
+import { checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus, updateHistory, lastUpdate, howText } from '/core/updater.js';
 import { WALLPAPERS } from '/core/boot.js';
 import * as ai from '/core/ai.js';
 import { flush as flushNotify, setSource } from '/core/notify.js';
@@ -50,8 +50,17 @@ export async function mount(el, ctx) {
     const p = ui.page(el, { title: 'Software Update', back: () => ctx.go(), backLabel: 'Settings', large: false });
     const auto = ui.section(null, [ui.row({ title: 'Automatic Updates', right: ui.toggle(autoUpdate.get(), v => autoUpdate.set(v)) })],
       'When on, new versions install by themselves when you open the app. When off, they wait here for you.');
-    const status = h('div');
-    p.content.append(h('div', { style: { height: '12px' } }), auto, status);
+    const status = h('div'), last = h('div');
+    p.content.append(h('div', { style: { height: '12px' } }), auto, status, last);
+    const when = at => { const d = new Date(at), t = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); return `${ui.relDay(ui.dayKey(d))} at ${t}`; };
+    lastUpdate().then(lu => {
+      if (!lu) return;
+      const hist = updateHistory().filter(x => x.version !== lu.version);
+      last.append(ui.section('Last Updated', [
+        ui.row({ title: when(lu.at), sub: `${howText(lu.how)} · ${lu.from ? `${lu.from} → ` : ''}${lu.version}`, clamp: false }),
+        ...hist.slice(0, 5).map(x => ui.row({ title: `${x.from ? `${x.from} → ` : ''}${x.version}`, sub: `${when(x.at)} · ${howText(x.how)}`, clamp: false }))],
+        lu.how === undefined ? 'From now on Brain also notes whether you installed each update or it installed automatically.' : null));
+    });
     const render = (r, err) => {
       status.innerHTML = '';
       if (err) { status.append(ui.section(null, [ui.row({ title: 'Unable to Check for Update', sub: err, clamp: false })]), retry()); return; }
@@ -218,6 +227,7 @@ export async function mount(el, ctx) {
     p.content.append(h('div', { style: { height: '12px' } }), ui.section(null, [
       ui.row({ title: 'Version', detail: installedVersion }),
       ui.row({ title: 'Installed', detail: info?.installedAt ? new Date(info.installedAt).toLocaleString() : '—' }),
+      ui.row({ title: 'Installed by', detail: (() => { const top = updateHistory()[0]; return top && top.version === installedVersion ? (top.how === 'you' ? 'You' : top.how === 'auto' ? 'Automatic Updates' : 'Not sure') : '—'; })() }),
       ui.row({ title: 'Previous version', detail: info?.previous || '—' }),
       ui.row({ title: 'Apps', detail: String(ctx.registry.apps.length) }),
       ui.row({ title: 'Storage used', detail: est ? (est.usage / 1048576).toFixed(1) + ' MB' : '—' }),

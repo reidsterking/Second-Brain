@@ -37,11 +37,31 @@ export async function checkForUpdate(currentApps = []) {
   window.dispatchEvent(new CustomEvent('brain:update-status', { detail: result }));
   return result;
 }
-export async function installUpdate(onProgress) {
+/** how: 'you' (Download and Install in Settings) or 'auto' (Automatic Updates at launch). */
+export async function installUpdate(onProgress, how = 'you') {
   await ask({ type: 'install' }, onProgress);
-  sessionStorage.setItem('brain.justUpdated', '1');
+  sessionStorage.setItem('brain.justUpdated', how);
   location.reload();
 }
+
+/* Update history, kept on this device: [{ version, from, at, how: 'you'|'auto'|null }] newest first. */
+export const updateHistory = () => { try { return JSON.parse(localStorage.getItem('brain.updates') || '[]'); } catch { return []; } };
+/** Called once at launch after an install. Older versions only left '1', so who did it is a best guess. */
+export async function recordUpdate(flag) {
+  const info = await workerStatus();
+  const how = flag === 'you' || flag === 'auto' ? flag : (autoUpdate.get() ? null : 'you');
+  const list = updateHistory().filter(x => x.version !== installedVersion);
+  list.unshift({ version: installedVersion, from: info?.previous || null, at: info?.installedAt || Date.now(), how });
+  localStorage.setItem('brain.updates', JSON.stringify(list.slice(0, 20)));
+}
+/** The latest install, from history or (before history existed) from the installed release. */
+export async function lastUpdate() {
+  const [top] = updateHistory();
+  if (top && top.version === installedVersion) return top;
+  const info = await workerStatus();
+  return info?.installedAt ? { version: installedVersion, from: info.previous || null, at: info.installedAt, how: undefined } : null;
+}
+export const howText = how => how === 'you' ? 'You installed it' : how === 'auto' ? 'Installed automatically' : how === null ? 'Installed while Automatic Updates was on' : 'Installed';
 export const autoUpdate = {
   get: () => localStorage.getItem('brain.autoUpdate') === '1',
   set: v => localStorage.setItem('brain.autoUpdate', v ? '1' : '0'),
