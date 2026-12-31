@@ -11,7 +11,7 @@ struct BrainApp: App {
         WindowGroup {
             BrainWebView()
                 .ignoresSafeArea()
-                .background(Color(red: 0.08, green: 0.07, blue: 0.16))
+                .background(Color(red: 0.04, green: 0.06, blue: 0.08))
         }
     }
 }
@@ -29,7 +29,7 @@ struct BrainWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
-        web.backgroundColor = UIColor(red: 0.08, green: 0.07, blue: 0.16, alpha: 1)
+        web.backgroundColor = UIColor(red: 0.04, green: 0.06, blue: 0.08, alpha: 1)
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.bounces = false
         web.allowsBackForwardNavigationGestures = false

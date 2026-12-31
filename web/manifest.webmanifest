@@ -1,3 +1,3 @@
 { "name": "Reid's Brain", "short_name": "Brain", "start_url": "/", "display": "standalone",
-  "background_color": "#14112a", "theme_color": "#14112a",
+  "background_color": "#0b0f14", "theme_color": "#0b0f14",
   "icons": [{ "src": "/icons/brain-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "/icons/brain-180.png", "sizes": "180x180", "type": "image/png" }] }

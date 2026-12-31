@@ -70,7 +70,7 @@ export async function mount(el, ctx) {
       status.append(
         h('div.section', h('div.list', { style: { padding: '16px' } }, [
           h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '12px' } }, [
-            h('span.glyph', { style: { width: '56px', height: '56px', borderRadius: '13px', background: '#5b3df5' }, html: '<img src="/icons/brain.svg" style="width:34px;height:34px">' }),
+            h('span.glyph', { style: { width: '56px', height: '56px', borderRadius: '13px', background: 'linear-gradient(150deg,#0a5fd6,#0a84ff 45%,#00c7be)' }, html: '<img src="/icons/brain.svg" style="width:34px;height:34px">' }),
             h('div', [h('div', { style: { fontWeight: '600' } }, `Brain ${r.latest.version}`), h('div', { style: { color: 'var(--label2)', fontSize: '14px' } }, `Installed: ${installedVersion}`)])]),
           h('div', { style: { fontSize: '15px', lineHeight: '1.45', whiteSpace: 'pre-wrap' } }, r.latest.notes || 'Improvements and fixes.'),
           r.newApps.length ? h('div', { style: { marginTop: '12px', fontSize: '15px' } }, [h('b', 'New apps: '), r.newApps.map(a => a.name).join(', ')]) : null,

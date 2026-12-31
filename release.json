@@ -1,4 +1,4 @@
 {
-  "version": "2.5.0",
-  "notes": "Getting ready for Claude check-ins.\n\n• Assistant can now show messages and suggestions from Claude’s check-ins, labeled “Claude check-in”. When Claude asks you something, your reply is saved for the next check-in.\n• The Assistant icon shows a badge when there’s something new.\n• “Use This” on a suggestion now checks you haven’t changed the item since, so your newer edits are never overwritten.\n• People: “Keep in Touch” now actually reminds you at 6 PM when it’s been a while.\n• Health: fixed steak and ginger being counted as caffeine or alcohol.\n• Settings → Notifications has a new “Check-in Ready” switch."
+  "version": "2.5.1",
+  "notes": "Polished icons.\n\n• New icons for Today (a sunrise), Habits (a streak flame) and Settings (a proper gear), so no two apps look alike.\n• A cleaner Money icon.\n• The Brain app icon is now blue to teal, with no purple left anywhere."
 }
