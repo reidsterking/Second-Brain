@@ -206,8 +206,25 @@ function startWatchers() {
         if (day > now && day - now < 40 * 864e5) items.push({ id: `bday.${p.id}`, title: `It’s ${p.name}’s birthday`, body: age ? `${p.name} turns ${age} today.` : 'Send them a note.', at: +day, url: `#/people/${p.id}`, thread: 'people' });
       }
     }
+    // Keep in touch: one nudge at 6 PM on the day it's been long enough since you last talked.
+    for (const p of list) {
+      if (!p.every) continue;
+      const dueAt = new Date((p.lastContact || p.createdAt || Date.now()) + p.every * 864e5); dueAt.setHours(18, 0, 0, 0);
+      const at = dueAt > now ? dueAt : (() => { const t = new Date(now); t.setHours(18, 0, 0, 0); if (t <= now) t.setDate(t.getDate() + 1); return t; })();
+      items.push({ id: `touch.${p.id}`, title: `Catch up with ${p.name}?`, body: p.lastContact ? `It’s been ${Math.round((Date.now() - p.lastContact) / 864e5)} days.` : 'You asked Brain to help you keep in touch.', at: +at, url: `#/people/${p.id}`, thread: 'people' });
+    }
     notify.setSource('people', items);
   }, { order: null }));
+  // Claude check-ins: badge for unread messages + pending suggestions, and a "ready" ping after each run time.
+  let claudeMsgs = [], pendingSugg = 0;
+  const checkinBadge = () => {
+    setBadge('assistant', claudeMsgs.filter(m => !m.read).length + pendingSugg);
+    const on = claudeMsgs.length && localStorage.getItem('brain.checkinPing') !== '0';
+    notify.setSource('checkin', on ? [[7, 10], [18, 10]].map(([hour, minute]) => ({ id: `checkin.${hour}`, title: 'Your check-in is ready', body: 'Claude looked over your day. Open Brain to see it.', repeat: { hour, minute }, url: '#/assistant', thread: 'assistant' })) : []);
+  };
+  window.addEventListener('brain:checkin-ping', checkinBadge);
+  state.unsubs.push(db.col('ai_messages').watch(list => { claudeMsgs = list.filter(m => m.source === 'claude' && m.role === 'assistant'); checkinBadge(); }, { order: null }));
+  state.unsubs.push(db.col('ai_suggestions').watch(list => { pendingSugg = list.filter(x => x.status === 'pending').length; checkinBadge(); }, { order: null }));
   state.unsubs.push(db.col('nudges').watch(list => {
     notify.setSource('assistant', list.filter(n => !n.dismissed && n.fireAt > Date.now()).map(n => ({ id: 'nudge.' + n.id, title: n.title, body: n.body || '', at: n.fireAt, url: n.url || '#/assistant', thread: 'assistant' })));
   }, { order: null }));

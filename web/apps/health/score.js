@@ -43,9 +43,9 @@ export function factors(n, s, ctx) {
   const bed = n.sleepStart, dayBefore = ctx.dayKey;
   const eaten = (ctx.food || []).filter(f => f.day === dayBefore && f.createdAt);
   const has = re => eaten.filter(f => re.test(f.name || ''));
-  const alcohol = has(/beer|wine|shot|vodka|whiskey|tequila|rum|gin|cocktail|margarita|liquor/i);
+  const alcohol = has(/\b(beers?|wines?|shots?|vodka|whiske?y|tequila|rum|gin|cocktails?|margaritas?|liquor|seltzer|ipa)\b/i);
   if (alcohol.length) out.push({ id: 'alcohol', text: `You logged ${alcohol.length === 1 ? 'a drink' : alcohol.length + ' drinks'} yesterday. Alcohol often causes wake-ups in the second half of the night.` });
-  const caffeine = has(/coffee|latte|espresso|cappuccino|energy drink|red bull|monster|celsius|cold brew|soda|coke|pepsi|tea/i).filter(f => new Date(f.createdAt).getHours() >= 14);
+  const caffeine = has(/\b(coffee|lattes?|espresso|cappuccino|energy drinks?|red bull|monster|celsius|cold brew|soda|coke|pepsi|tea|iced tea|matcha)\b/i).filter(f => new Date(f.createdAt).getHours() >= 14);
   if (caffeine.length) out.push({ id: 'caffeine', text: `You logged caffeine after 2 PM (${caffeine[0].name}). Caffeine can keep sleep lighter for hours.` });
   const late = bed ? eaten.filter(f => bed - f.createdAt > 0 && bed - f.createdAt < 2.5 * 36e5) : [];
   if (late.length) out.push({ id: 'lateMeal', text: 'You logged food within about 2 hours of falling asleep. Digestion can make sleep more restless.' });

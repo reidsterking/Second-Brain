@@ -1,12 +1,26 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only Reid's account can read or write, and only inside its own folder: users/{uid}/...
+    // Reid's account can read or write everything inside its own folder: users/{uid}/...
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid && uid == 'eHGs7o0LGaZzzroj7eDluUT1A8b2';
     }
+    // The limited "check-in" account used by Claude's scheduled check-ins. It can read the collections Reid
+    // approved and can only ADD messages, nudges and suggestions marked source 'claude'. No edits, no deletes.
+    function isCheckin(uid) {
+      return request.auth != null && request.auth.uid == 'CHECKIN_UID_PENDING' && uid == 'eHGs7o0LGaZzzroj7eDluUT1A8b2';
+    }
     match /users/{uid}/{document=**} {
       allow read, write: if isOwner(uid);
+    }
+    match /users/{uid}/{col}/{id} {
+      allow read: if isCheckin(uid) && col in ['tasks', 'habits', 'goals', 'food', 'workouts', 'inbox', 'ai_messages', 'ai_suggestions', 'nudges',
+                                               'notes', 'journal', 'people', 'money', 'meta'];
+      allow create: if isCheckin(uid) && request.resource.data.source == 'claude' && (
+        (col == 'ai_messages' && request.resource.data.role == 'assistant') ||
+        (col == 'ai_suggestions' && request.resource.data.status == 'pending' && request.resource.data.col in ['tasks', 'notes', 'habits', 'goals']) ||
+        (col == 'nudges' && request.resource.data.fireAt is number)
+      );
     }
   }
 }

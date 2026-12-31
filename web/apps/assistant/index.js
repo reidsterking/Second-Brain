@@ -24,7 +24,7 @@ export async function mount(el, ctx) {
   send.onclick = submit;
   function submit() { const t = box.value.trim(); if (!t || busy) return; box.value = ''; box.style.height = 'auto'; send.disabled = true; handle(t); }
 
-  const u1 = msgs.watch(list => { all = list.sort((a, b) => a.createdAt - b.createdAt).slice(-80); drawThread(); }, { order: null });
+  const u1 = msgs.watch(list => { all = list.sort((a, b) => a.createdAt - b.createdAt).slice(-80); drawThread(); all.filter(m => m.source === 'claude' && !m.read).forEach(m => msgs.update(m.id, { read: true })); }, { order: null });
   const u2 = sugg.watch(list => { suggestions = list.filter(s => s.status === 'pending'); drawTop(); }, { order: null });
 
   function drawTop() {
@@ -37,15 +37,21 @@ export async function mount(el, ctx) {
         h('div', { style: { color: 'var(--label-2)', fontSize: '.875rem', textDecoration: 'line-through' } }, s.from),
         h('div', { style: { fontWeight: '600', margin: '2px 0' } }, s.to),
         s.why ? h('div', { style: { color: 'var(--label-2)', fontSize: '.8125rem' } }, s.why) : null,
+        h('div', { style: { marginTop: '4px' } }, ui.aiMark(s.source === 'claude' ? 'Claude' : 'Apple Intelligence')),
         h('div', { style: { display: 'flex', gap: '8px', marginTop: '10px' } }, [
           h('button.chip.on', { style: { height: '32px' }, onclick: () => apply(s) }, 'Use This'),
           h('button.chip', { style: { height: '32px', background: 'var(--fill-2)' }, onclick: () => sugg.update(s.id, { status: 'dismissed' }) }, 'Keep Mine')])]);
       return h('div.row', { style: { alignItems: 'flex-start', paddingTop: '12px', paddingBottom: '12px' } }, [body]);
-    }), suggestions.some(s => s.source === 'device') ? 'Written by Apple Intelligence on your iPhone. Nothing changes until you tap Use This.' : null));
+    }), [suggestions.some(s => s.source === 'claude') ? 'Some were suggested by Claude during a check-in.' : null, suggestions.some(s => s.source === 'device') ? 'Some were written by Apple Intelligence on your iPhone.' : null, 'Nothing changes until you tap Use This.'].filter(Boolean).join(' ')));
   }
   async function apply(s) {
+    const OK = { tasks: ['title', 'notes'], notes: ['title', 'body'], habits: ['name', 'cue'], goals: ['title'] };
+    if (!OK[s.col]?.includes(s.field)) { sugg.update(s.id, { status: 'dismissed' }); return; }
     const col = db.col(s.col);
-    try { await col.update(s.docId, { [s.field]: s.to }); } catch { ui.toast('That item is gone'); sugg.update(s.id, { status: 'dismissed' }); return; }
+    const cur = await col.get(s.docId).catch(() => null);
+    if (!cur) { ui.toast('That item is gone'); sugg.update(s.id, { status: 'dismissed' }); return; }
+    if ((cur[s.field] || '') !== s.from) { ui.toast('You changed it since, so it was left alone'); sugg.update(s.id, { status: 'dismissed' }); return; }
+    try { await col.update(s.docId, { [s.field]: s.to }); } catch { ui.toast('Couldn’t update it'); return; }
     sugg.update(s.id, { status: 'applied' }); ui.haptic('success');
     ui.toast('Updated', { action: 'Undo', onAction: () => { col.update(s.docId, { [s.field]: s.from }); sugg.update(s.id, { status: 'pending' }); } });
   }
@@ -66,9 +72,13 @@ export async function mount(el, ctx) {
       if (d !== lastDay) { lastDay = d; thread.append(h('div', { style: { textAlign: 'center', fontSize: '.75rem', color: 'var(--label-2)', fontWeight: '600', margin: '8px 0 2px' } }, `${ui.relDay(d)} ${ui.timeStr(m.createdAt)}`)); }
       const b = h('div.bubble.' + (m.role === 'user' ? 'me' : 'them'), [m.text]);
       if (m.role !== 'user' && m.source === 'device') b.append(h('span.b-meta', [ui.aiMark()]));
+      if (m.role !== 'user' && m.source === 'claude') b.append(h('span.b-meta', [ui.aiMark('Claude check-in')]));
+      if (m.role === 'user' && m.replyTo) b.append(h('span.b-meta', 'Reply for Claude'));
       if (m.role !== 'user' && m.ref?.url) b.append(h('button', { style: { display: 'block', marginTop: '6px', color: 'var(--tint-text)', fontWeight: '600' }, onclick: () => { location.hash = m.ref.url; } }, m.ref.label || 'Open'));
       thread.append(b);
       if (m.chips && i === all.length - 1) thread.append(h('div.suggest', { style: { padding: '0' } }, m.chips.map(c => h('button', { onclick: () => handle(c) }, c))));
+      if (i === all.length - 1 && openQuestion()) thread.append(h('div', { style: { fontSize: '.8125rem', color: 'var(--label-2)', display: 'flex', gap: '8px', alignItems: 'center' } }, ['Your next message goes to Claude.',
+        h('button', { style: { color: 'var(--tint-text)', fontWeight: '600', minHeight: '32px' }, onclick: () => { skipReply = true; drawThread(); } }, 'Ask Brain Instead')]));
     });
     if (busy) thread.append(h('div.bubble.them', { 'aria-label': 'Thinking' }, h('span.shimmer', { style: { display: 'inline-block', width: '64px', height: '14px', borderRadius: '7px' } })));
     requestAnimationFrame(() => { p.body.scrollTop = p.body.scrollHeight; });
@@ -81,7 +91,17 @@ export async function mount(el, ctx) {
   }
 
   // ---- the brain of the assistant -----------------------------------------------------------------------
+  // If Claude's latest check-in asked something and you haven't answered, your next message is a reply for Claude.
+  const openQuestion = () => { const last = all[all.length - 1]; return last && last.source === 'claude' && last.role === 'assistant' && (last.asks || /\?\s*$/.test(last.text)) && !skipReply ? last : null; };
+  let skipReply = false;
   async function handle(text) {
+    const q = openQuestion();
+    if (q) {
+      msgs.addLocal({ role: 'user', text, replyTo: q.id });
+      say('Got it. Claude will see your answer at the next check-in.');
+      return;
+    }
+    skipReply = false;
     msgs.addLocal({ role: 'user', text });
     busy = true; drawThread();
     try { await respond(text.trim()); } catch (e) { say('Something went wrong: ' + (e.message || e)); }
