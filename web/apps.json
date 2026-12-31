@@ -1,14 +1,16 @@
 {
-  "dock": ["today", "notes", "tasks", "settings"],
+  "dock": ["today", "inbox", "tasks", "calendar"],
   "apps": [
     { "id": "today",    "name": "Today",    "color": "#ff3b30" },
-    { "id": "notes",    "name": "Notes",    "color": "#ffcc00" },
+    { "id": "inbox",    "name": "Inbox",    "color": "#5e5ce6" },
     { "id": "tasks",    "name": "Tasks",    "color": "#007aff" },
+    { "id": "calendar", "name": "Calendar", "color": "#ff3b30" },
+    { "id": "notes",    "name": "Notes",    "color": "#ffcc00" },
+    { "id": "habits",   "name": "Habits",   "color": "#5856d6" },
+    { "id": "food",     "name": "Food",     "color": "#30b0c7" },
+    { "id": "workout",  "name": "Workout",  "color": "#34c759" },
     { "id": "journal",  "name": "Journal",  "color": "#af52de" },
     { "id": "goals",    "name": "Goals",    "color": "#ff9500" },
-    { "id": "workout",  "name": "Workout",  "color": "#34c759" },
-    { "id": "food",     "name": "Food",     "color": "#30b0c7" },
-    { "id": "habits",   "name": "Habits",   "color": "#5856d6" },
     { "id": "weather",  "name": "Weather",  "color": "#32ade6" },
     { "id": "settings", "name": "Settings", "color": "#8e8e93" }
   ]

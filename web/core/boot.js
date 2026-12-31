@@ -9,6 +9,8 @@ import * as notify from './notify.js';
 import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus } from './updater.js';
 
 const root = document.getElementById('root');
+// The shell never scrolls; focus changes (keyboard, sheets) can nudge it, so pin it.
+root.addEventListener('scroll', () => { if (root.scrollTop || root.scrollLeft) { root.scrollTop = 0; root.scrollLeft = 0; } });
 const state = { registry: null, current: null, badges: {}, unsubs: [], data: {} };
 
 /* ---------- Wallpaper: follows the time of day unless one is picked in Settings ---------- */
@@ -197,6 +199,17 @@ function startWatchers() {
   }, { order: null }));
 }
 
+/* Next calendar event for the brief (read on the phone, never stored) */
+async function refreshEvents() {
+  try {
+    if (!native.isNative() || !(await native.calendar.status())) return;
+    const now = new Date(), end = new Date(now); end.setHours(23, 59, 59);
+    const evs = await native.calendar.events(now, end, JSON.parse(localStorage.getItem('brain.calendars') || 'null'));
+    state.data.nextEvent = evs.find(e => !e.allDay && e.end > Date.now()) || null;
+    state.renderBrief?.();
+  } catch {}
+}
+
 /* Notification taps and actions */
 native.onEvent(async e => {
   if (e.type === 'notification.open' && e.url) location.hash = e.url.replace(/^.*#/, '#');
@@ -332,7 +345,7 @@ async function updateCheck() {
 window.addEventListener('brain:update-status', e => setBadge('settings', e.detail.available ? 1 : 0));
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { lockedAt = Date.now(); return; }
-  updateCheck(); native.drainEvents(); notify.flush();
+  updateCheck(); native.drainEvents(); notify.flush(); refreshEvents();
   if (lockedAt && Date.now() - lockedAt > 5 * 60e3 && auth.currentUser) faceLock();
 });
 
@@ -342,6 +355,7 @@ onAuthStateChanged(auth, user => {
   homeScreen().then(() => {
     startWatchers();
     native.drainEvents();
+    refreshEvents(); setInterval(refreshEvents, 10 * 60e3);
     faceLock();
     if (sessionStorage.getItem('brain.justUpdated')) { sessionStorage.removeItem('brain.justUpdated'); ui.toast(`Updated to ${installedVersion}`); }
     setTimeout(updateCheck, 1500);

@@ -172,6 +172,7 @@ const curWindow = () => document.querySelector('.app-window:not(.closing)');
 
 /** Modal sheet. opts: { title, done: 'Save', onDone: async()=>bool|void, cancel: 'Cancel', short, medium, onClose } -> { body, close } */
 export function sheet(opts) {
+  document.activeElement?.blur?.();
   const overlay = h('div.overlay');
   const s = h('div.sheet' + (opts.short ? '.short' : '') + (opts.medium ? '.medium' : ''), { role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.title || 'Sheet' });
   const under = curWindow();

@@ -41,7 +41,7 @@ export function mount(el, ctx) {
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   async function ensurePermission() {
     if (!native.isNative()) return;
-    try { const st = await native.notifications.status(); if (st === 'notDetermined') await native.notifications.request(); } catch {}
+    try { const st = await native.notifications.status(); if (!st?.authorized) await native.notifications.request(); } catch {}
   }
 
   function taskRow(t) {
