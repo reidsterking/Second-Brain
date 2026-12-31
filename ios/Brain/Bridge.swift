@@ -7,11 +7,15 @@ import EventKit
 import HealthKit
 import LocalAuthentication
 import UIKit
+import Vision
+import Contacts
+import ContactsUI
+import PhotosUI
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
-let shellVersion = "2.0"
+let shellVersion = "2.1"
 
 @MainActor
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
@@ -19,14 +23,18 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
     private let events = EKEventStore()
     private let health = HKHealthStore()
     private var pendingEvents: [[String: Any]] = []   // notification taps that arrived before the page was ready
+    var imageCont: CheckedContinuation<UIImage?, Error>?
+    var contactCont: CheckedContinuation<Data, Error>?
 
     override init() {
         super.init()
         UNUserNotificationCenter.current().delegate = self
         let done = UNNotificationAction(identifier: "done", title: "Done", options: [])
         let snooze = UNNotificationAction(identifier: "snooze", title: "Snooze 10 min", options: [])
+        let hour = UNNotificationAction(identifier: "snooze60", title: "In 1 Hour", options: [])
+        let later = UNNotificationAction(identifier: "later", title: "Tonight or Tomorrow", options: [])
         UNUserNotificationCenter.current().setNotificationCategories([
-            UNNotificationCategory(identifier: "task", actions: [done, snooze], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "task", actions: [done, hour, later, snooze], intentIdentifiers: []),
             UNNotificationCategory(identifier: "habit", actions: [done, snooze], intentIdentifiers: []),
         ])
         scheduleSigningReminder()
@@ -71,6 +79,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         case "ai.status": return aiStatus()
         case "ai.respond": return try await aiRespond(p)
         case "auth.biometric": return try await biometric(p["reason"] as? String ?? "Unlock Brain")
+        case "vision.capture": return try await visionCapture(p["source"] as? String ?? "camera")
+        case "contacts.pick": return try await pickContacts()
+        case "net.json": return try await netJSON(p["url"] as? String ?? "")
         default: throw BridgeError("Unknown method \(method)")
         }
     }
@@ -80,7 +91,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         var expiry: Any = NSNull()
         if let d = provisioningExpiry() { expiry = d.timeIntervalSince1970 * 1000 }
         return ["shell": shellVersion,
-                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric"],
+                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric", "vision", "contacts", "net", "snooze"],
                 "ai": aiStatus(),
                 "healthAvailable": HKHealthStore.isHealthDataAvailable(),
                 "signingExpiry": expiry,
@@ -106,7 +117,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
     // Replaces every pending "brain." notification. iOS keeps 64 pending; the web app sends the soonest ones.
     private func syncNotifications(_ items: [[String: Any]]) async throws -> Int {
         let center = UNUserNotificationCenter.current()
-        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("brain.") && $0 != "brain.signing" }
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("brain.") && $0 != "brain.signing" && !$0.hasPrefix("brain.snooze.") }
         center.removePendingNotificationRequests(withIdentifiers: old)
         var count = 0
         for item in items.prefix(60) {
@@ -144,10 +155,20 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         let id = (info["id"] as? String) ?? ""
         let url = (info["url"] as? String) ?? ""
         let action = response.actionIdentifier
-        if action == "snooze" {
+        if action == "snooze" || action == "snooze60" || action == "later" {
+            // When it fires again: 10 min, 1 hour, or tonight at 8 (tomorrow at 9 once it's past 7 PM).
+            let now = Date(), cal = Calendar.current
+            var when = now.addingTimeInterval(action == "snooze" ? 600 : 3600)
+            if action == "later" {
+                when = cal.component(.hour, from: now) < 19 ? cal.date(bySettingHour: 20, minute: 0, second: 0, of: now)!
+                    : cal.date(bySettingHour: 9, minute: 0, second: 0, of: cal.date(byAdding: .day, value: 1, to: now)!)!
+            }
             let c = response.notification.request.content.mutableCopy() as! UNMutableNotificationContent
             try? await center.add(UNNotificationRequest(identifier: "brain.snooze." + id, content: c,
-                                                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: 600, repeats: false)))
+                                                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(60, when.timeIntervalSince(now)), repeats: false)))
+            // Tell the web app so a task's reminder time moves too.
+            let ev: [String: Any] = ["type": "snooze", "id": id, "url": url, "until": when.timeIntervalSince1970 * 1000, "at": now.timeIntervalSince1970 * 1000]
+            await MainActor.run { self.deliver(ev) }
             return
         }
         let event: [String: Any] = ["type": action == "done" ? "done" : "open", "id": id, "url": url, "at": Date().timeIntervalSince1970 * 1000]
@@ -353,5 +374,105 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
     }
 }
+
+// MARK: Camera + Vision (on-device): text (labels, receipts), barcodes, and what's in the picture.
+extension Bridge: @preconcurrency UIImagePickerControllerDelegate, @preconcurrency UINavigationControllerDelegate, @preconcurrency PHPickerViewControllerDelegate, @preconcurrency CNContactPickerDelegate {
+    private var top: UIViewController? {
+        var vc = web?.window?.rootViewController
+        while let next = vc?.presentedViewController { vc = next }
+        return vc
+    }
+    func visionCapture(_ source: String) async throws -> [String: Any] {
+        let image: UIImage? = try await withCheckedThrowingContinuation { cont in
+            imageCont = cont
+            if source == "library" || !UIImagePickerController.isSourceTypeAvailable(.camera) {
+                var cfg = PHPickerConfiguration(); cfg.filter = .images; cfg.selectionLimit = 1
+                let picker = PHPickerViewController(configuration: cfg); picker.delegate = self
+                top?.present(picker, animated: true)
+            } else {
+                let picker = UIImagePickerController(); picker.sourceType = .camera; picker.delegate = self
+                top?.present(picker, animated: true)
+            }
+        }
+        guard let image, let cg = image.cgImage else { return ["cancelled": true] }
+        let orient = CGImagePropertyOrientation(image.imageOrientation)
+        let r = try await Task.detached(priority: .userInitiated) { () -> VisionOut in
+            let text = VNRecognizeTextRequest(); text.recognitionLevel = .accurate; text.usesLanguageCorrection = true
+            let codes = VNDetectBarcodesRequest()
+            let classify = VNClassifyImageRequest()
+            try VNImageRequestHandler(cgImage: cg, orientation: orient).perform([text, codes, classify])
+            let top = (classify.results ?? []).filter { $0.confidence > 0.08 }.prefix(12)
+            return VisionOut(lines: (text.results ?? []).compactMap { $0.topCandidates(1).first?.string },
+                             codes: Array(Set((codes.results ?? []).compactMap { $0.payloadStringValue })),
+                             labels: top.map { $0.identifier }, confs: top.map { Double($0.confidence) })
+        }.value
+        return ["text": r.lines, "barcodes": r.codes, "labels": zip(r.labels, r.confs).map { ["id": $0, "conf": $1] }]
+    }
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        let img = info[.originalImage] as? UIImage
+        picker.dismiss(animated: true); finishImage(img)
+    }
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true); finishImage(nil)
+    }
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let item = results.first?.itemProvider, item.canLoadObject(ofClass: UIImage.self) else { finishImage(nil); return }
+        item.loadObject(ofClass: UIImage.self) { obj, _ in
+            nonisolated(unsafe) let img = obj as? UIImage
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.finishImage(img) } }
+        }
+    }
+    func finishImage(_ img: UIImage?) { let c = imageCont; imageCont = nil; c?.resume(returning: img) }
+
+    // Contacts: the system picker needs no permission; only what Reid picks is shared with the app.
+    func pickContacts() async throws -> Any {
+        let data: Data = try await withCheckedThrowingContinuation { cont in
+            contactCont = cont
+            let picker = CNContactPickerViewController(); picker.delegate = self
+            top?.present(picker, animated: true)
+        }
+        return try JSONSerialization.jsonObject(with: data)
+    }
+    func contactPicker(_ picker: CNContactPickerViewController, didSelect contacts: [CNContact]) {
+        let out: [[String: Any]] = contacts.map { c in
+            var d: [String: Any] = ["id": c.identifier, "name": CNContactFormatter.string(from: c, style: .fullName) ?? c.givenName,
+                                    "phones": c.isKeyAvailable(CNContactPhoneNumbersKey) ? c.phoneNumbers.map { $0.value.stringValue } : [],
+                                    "emails": c.isKeyAvailable(CNContactEmailAddressesKey) ? c.emailAddresses.map { $0.value as String } : []]
+            if c.isKeyAvailable(CNContactBirthdayKey), let b = c.birthday, let m = b.month, let day = b.day {
+                d["birthday"] = b.year.map { String(format: "%04d-%02d-%02d", $0, m, day) } ?? String(format: "%02d-%02d", m, day)
+            }
+            if c.isKeyAvailable(CNContactOrganizationNameKey), !c.organizationName.isEmpty { d["org"] = c.organizationName }
+            return d
+        }
+        let k = contactCont; contactCont = nil; k?.resume(returning: (try? JSONSerialization.data(withJSONObject: out)) ?? Data("[]".utf8))
+    }
+    func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+        let k = contactCont; contactCont = nil; k?.resume(returning: Data("[]".utf8))
+    }
+
+    // Free public lookups (food barcodes, movie/book covers). Only these hosts.
+    func netJSON(_ s: String) async throws -> Any {
+        guard let url = URL(string: s), url.scheme == "https",
+              ["world.openfoodfacts.org", "itunes.apple.com", "api.tvmaze.com", "en.wikipedia.org"].contains(url.host ?? "") else { throw BridgeError("Not allowed") }
+        var req = URLRequest(url: url); req.timeoutInterval = 15
+        req.setValue("Brain/2.1 (personal app)", forHTTPHeaderField: "User-Agent")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return try JSONSerialization.jsonObject(with: data)
+    }
+}
+
+extension CGImagePropertyOrientation {
+    init(_ o: UIImage.Orientation) {
+        switch o {
+        case .up: self = .up; case .down: self = .down; case .left: self = .left; case .right: self = .right
+        case .upMirrored: self = .upMirrored; case .downMirrored: self = .downMirrored
+        case .leftMirrored: self = .leftMirrored; case .rightMirrored: self = .rightMirrored
+        @unknown default: self = .up
+        }
+    }
+}
+
+struct VisionOut: Sendable { let lines: [String]; let codes: [String]; let labels: [String]; let confs: [Double] }
 
 struct BridgeError: LocalizedError { let msg: String; init(_ m: String) { msg = m }; var errorDescription: String? { msg } }

@@ -51,3 +51,12 @@ export const health = {
   daily: days => call('health.daily', { days }),
 };
 export const biometric = reason => call('auth.biometric', { reason });
+// Camera + on-device reading: { text: [lines], barcodes: [..], labels: [{ id, conf }] } or { cancelled: true }
+export const vision = { capture: source => call('vision.capture', { source }) };
+// System Contacts picker (no permission needed): [{ id, name, phones, emails, birthday?, org? }]
+export const contacts = { pick: () => call('contacts.pick') };
+// Free public lookups. Native in the app (no CORS, allowlisted hosts); plain fetch in a browser.
+export async function getJSON(url) {
+  if (handler() && (await has('net'))) return call('net.json', { url });
+  const r = await fetch(url); if (!r.ok) throw new Error('Lookup failed'); return r.json();
+}

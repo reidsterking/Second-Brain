@@ -1,4 +1,5 @@
 // Boot: lock screen -> home screen (springboard) -> apps. Hash routes: #/<app>/<sub...>
+import { nextDue, daysUntil, money as fmtMoney } from '/core/bills.js';
 import { auth } from './firebase.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail } from '../vendor/firebase.js';
 import { db } from './db.js';
@@ -196,8 +197,8 @@ function startWatchers() {
   state.unsubs.push(db.col('tasks').watch(list => {
     const today = ui.dayKey();
     const due = list.filter(t => !t.done && t.due && t.due <= today).sort((a, b) => (a.remindAt || 9e15) - (b.remindAt || 9e15));
-    state.data.dueTasks = due;
-    setBadge('tasks', due.length);
+    state.data.dueTasks = due; state.data.tasksAll = list;
+    setBadge('tasks', due.length); morning();
     state.renderBrief?.();
     notify.setSource('tasks', list.filter(t => !t.done && (t.remindAt || t.repeat)).map(t => ({
       id: 'task.' + t.id, title: t.title, body: t.notes || (t.repeat ? 'Repeating reminder' : 'Reminder'), category: 'task', thread: 'tasks', url: '#/tasks',
@@ -206,7 +207,7 @@ function startWatchers() {
   }, { order: null }));
   state.unsubs.push(db.col('habits').watch(list => {
     const today = ui.dayKey(), hs = list.filter(x => !x.archived);
-    state.data.habits = { total: hs.length, done: hs.filter(x => x.log?.[today]).length };
+    state.data.habits = { total: hs.length, done: hs.filter(x => x.log?.[today]).length }; state.data.habitsAll = hs; autoHabits();
     state.renderBrief?.();
     notify.setSource('habits', hs.filter(x => x.remind).flatMap(x => [].concat(x.remind).map((r, i) => ({
       id: `habit.${x.id}.${i}`, title: x.name, body: x.cue || 'Time for your habit', category: 'habit', thread: 'habits', url: '#/habits', repeat: r,
@@ -232,6 +233,18 @@ function startWatchers() {
       items.push({ id: `touch.${p.id}`, title: `Catch up with ${p.name}?`, body: p.lastContact ? `It’s been ${Math.round((Date.now() - p.lastContact) / 864e5)} days.` : 'You asked Brain to help you keep in touch.', at: +at, url: `#/people/${p.id}`, thread: 'people' });
     }
     notify.setSource('people', items);
+    state.data.people = list; morning();
+  }, { order: null }));
+  // Bills: a reminder at 9 AM the day before, and on the day if it's still unpaid.
+  state.unsubs.push(db.col('bills').watch(list => {
+    state.data.bills = list; const items = [];
+    for (const b of list) {
+      const d = nextDue(b); if (!d) continue;
+      const eve = new Date(d); eve.setDate(eve.getDate() - 1);
+      items.push({ id: `bill.${b.id}.eve`, title: `${b.name} is due tomorrow`, body: `${fmtMoney(b.amount)}. Tap Paid in Money once it’s done.`, at: +eve, url: '#/money', thread: 'money' });
+      items.push({ id: `bill.${b.id}`, title: `${b.name} is due today`, body: fmtMoney(b.amount), at: +d, url: '#/money', thread: 'money' });
+    }
+    notify.setSource('money', items); morning();
   }, { order: null }));
   // Claude check-ins: badge for unread messages + pending suggestions, and a "ready" ping after each run time.
   let claudeMsgs = [], pendingSugg = 0;
@@ -248,6 +261,45 @@ function startWatchers() {
   }, { order: null }));
 }
 
+/* Morning summary: one notification each morning, written from what's due that day. */
+function morning() {
+  clearTimeout(state.morningT);
+  state.morningT = setTimeout(() => {
+    const [hh, mm] = (localStorage.getItem('brain.morningAt') || '7:00').split(':').map(Number);
+    const items = [], now = new Date();
+    for (const k of [0, 1]) {
+      const at = new Date(now); at.setDate(at.getDate() + k); at.setHours(hh, mm || 0, 0, 0);
+      if (at <= now) continue;
+      const key = ui.dayKey(at), md = key.slice(5), bits = [];
+      const ts = (state.data.tasksAll || []).filter(t => !t.done && t.due && (t.due === key || (k === 0 && t.due < key)));
+      if (ts.length) bits.push(`${ts.length} task${ts.length === 1 ? '' : 's'}: ${ts.slice(0, 2).map(t => t.title).join(', ')}${ts.length > 2 ? '…' : ''}`);
+      for (const p of state.data.people || []) if (p.birthday && p.birthday.slice(-5) === md) bits.push(`${p.name}’s birthday`);
+      for (const b of state.data.bills || []) { const d = nextDue(b, at); if (d && ui.dayKey(d) === key) bits.push(`${b.name} due (${fmtMoney(b.amount)})`); }
+      const hab = (state.data.habitsAll || []).length;
+      if (hab) bits.push(`${hab} habit${hab === 1 ? '' : 's'}`);
+      items.push({ id: `morning.${key}`, title: 'Good morning', body: (bits.length ? bits.join(' · ') + '.' : 'Nothing due today.') + ' Tap for your sleep score and weather.', at: +at, url: '#/today', thread: 'today' });
+    }
+    notify.setSource('morning', items);
+  }, 300);
+}
+window.addEventListener('brain:morning', morning);
+
+/* Habits that check themselves off from Apple Health (steps, exercise minutes, active calories). */
+async function autoHabits() {
+  const hs = (state.data.habitsAll || []).filter(x => x.auto?.metric && x.auto.goal && !x.log?.[ui.dayKey()]);
+  if (!hs.length || !localStorage.getItem('brain.healthAsked') || Date.now() - (state.autoAt || 0) < 5 * 60e3) return;
+  state.autoAt = Date.now();
+  try {
+    if (!(await native.has('health'))) return;
+    const [d] = (await native.health.daily(1)).slice(-1);
+    for (const x of hs) {
+      const v = +d?.[x.auto.metric] || 0;
+      if (v >= x.auto.goal) { db.col('habits').update(x.id, { ['log.' + ui.dayKey()]: true }); ui.toast(`${x.name}: done for today`, { icon: 'check' }); }
+    }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { state.autoAt = 0; autoHabits(); morning(); } });
+
 /* Next calendar event for the brief (read on the phone, never stored) */
 async function refreshEvents() {
   try {
@@ -260,12 +312,16 @@ async function refreshEvents() {
 }
 
 /* Notification taps and actions */
+// The shell sends { type: 'open' | 'done' | 'snooze', id: 'task.<id>' | 'habit.<id>.<n>' | ..., url, until? }.
 native.onEvent(async e => {
-  if (e.type === 'notification.open' && e.url) location.hash = e.url.replace(/^.*#/, '#');
-  if (e.type === 'notification.action') {
-    const [kind, id] = (e.id || '').split('.');
-    if (kind === 'task' && e.action === 'done') db.col('tasks').update(id, { done: true, doneAt: Date.now() });
-    if (kind === 'habit' && e.action === 'done') db.col('habits').update(id, { ['log.' + ui.dayKey()]: true });
+  const type = e.type === 'notification.open' ? 'open' : e.type === 'notification.action' ? e.action : e.type;
+  const [kind, id] = (e.id || '').replace(/^snooze\./, '').split('.');
+  if (type === 'open' && e.url) location.hash = e.url.replace(/^.*#/, '#');
+  if (type === 'done' && kind === 'task') db.col('tasks').update(id, { done: true, doneAt: Date.now() });
+  if (type === 'done' && kind === 'habit') db.col('habits').update(id, { ['log.' + ui.dayKey()]: true });
+  if (type === 'snooze' && kind === 'task' && e.until) {
+    const t = (state.data.tasksAll || []).find(x => x.id === id);
+    if (t && !t.repeat) db.col('tasks').update(id, { remindAt: Math.round(e.until), due: ui.dayKey(new Date(e.until)) });
   }
 });
 

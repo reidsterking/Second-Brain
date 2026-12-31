@@ -119,8 +119,13 @@ export async function mount(el, ctx) {
     let st = null; try { st = await native.notifications.status(); } catch {}
     if (!native.isNative()) p.content.append(ui.section(null, [ui.row({ title: 'Notifications come from the Brain iPhone app', sub: 'Open Brain on your iPhone to turn them on.', clamp: false })]));
     else if (!st?.authorized) p.content.append(ui.section(null, [ui.row({ title: 'Allow Notifications', tint: true, onclick: async () => { await native.notifications.request().catch(() => {}); notificationsView(); } })], 'Brain needs permission to remind you. If you said no before, turn it on in iPhone Settings → Notifications → Brain.'));
-    const apps = [['tasks', 'Tasks', 'Reminders you set on tasks'], ['habits', 'Habits', 'Habit reminder times'], ['people', 'People', 'Birthdays, the night before and the morning of'], ['assistant', 'Assistant', 'Nudges from Assistant and Claude']];
+    const apps = [['tasks', 'Tasks', 'Reminders you set on tasks'], ['habits', 'Habits', 'Habit reminder times'], ['people', 'People', 'Birthdays, the night before and the morning of'], ['assistant', 'Assistant', 'Nudges from Assistant and Claude'], ['money', 'Money', 'Bills, the day before and the day they’re due'], ['workout', 'Workout', 'When your rest between sets is over']];
     p.content.append(ui.section('Allow From', apps.map(([id, name, what]) => ui.row({ title: name, sub: what, right: ui.toggle(ls('brain.notify.' + id, '1') !== '0', v => { localStorage.setItem('brain.notify.' + id, v ? '1' : '0'); flushNotify?.(); }) }))));
+    const mt = ui.input(ls('brain.morningAt', '7:00').replace(/^(\d):/, '0$1:'), { type: 'time', right: true });
+    mt.onchange = () => { if (mt.value) { localStorage.setItem('brain.morningAt', mt.value.replace(/^0/, '')); window.dispatchEvent(new Event('brain:morning')); } };
+    const mOn = ls('brain.notify.morning', '1') !== '0';
+    p.content.append(ui.section(null, [ui.row({ title: 'Morning Summary', sub: 'What’s due, birthdays and bills, before your day starts', right: ui.toggle(mOn, v => { localStorage.setItem('brain.notify.morning', v ? '1' : '0'); flushNotify?.(); notificationsView(); }) }),
+      mOn ? ui.field('Time', mt) : null].filter(Boolean)));
     p.content.append(ui.section(null, [ui.row({ title: 'Check-in Ready', sub: 'A ping at 7:10 AM and 6:10 PM after Claude’s check-ins', right: ui.toggle(ls('brain.checkinPing', '1') !== '0', v => { localStorage.setItem('brain.checkinPing', v ? '1' : '0'); window.dispatchEvent(new Event('brain:checkin-ping')); }) })]));
     const q = JSON.parse(ls('brain.quiet', 'null'));
     const hours = [...Array(24)].map((_, i) => [i, new Date(2000, 0, 1, i).toLocaleTimeString([], { hour: 'numeric' })]);

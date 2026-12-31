@@ -1,5 +1,7 @@
 // Money: quick spending log with categories and a monthly budget.
-// Data: money { amount, note, kind: 'expense'|'income', day: 'YYYY-MM-DD', category? }   meta/money { budget }
+// Data: money { amount, note, kind: 'expense'|'income', day: 'YYYY-MM-DD', category?, bill? }   meta/money { budget }
+//       bills (see core/bills.js): recurring bills with reminders; Paid logs the spending.
+import { nextDue, daysUntil, periodKey } from '/core/bills.js';
 export const CATS = [
   ['food', 'Food & Drink', '#ff9500', /\b(lunch|dinner|breakfast|coffee|starbucks|restaurant|pizza|burger|taco|chipotle|mcdonald|bar|drinks?|beer|food|doordash|uber eats|cafe|sushi)\b/],
   ['groceries', 'Groceries', '#34c759', /\b(grocer(y|ies)|costco|walmart|target|kroger|safeway|aldi|trader joe|whole foods|heb|publix|market)\b/],
@@ -16,12 +18,13 @@ const fmt = n => n.toLocaleString(undefined, { style: 'currency', currency: 'USD
 
 export async function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
-  const money = db.col('money'), meta = db.meta('money');
+  const money = db.col('money'), meta = db.meta('money'), billsCol = db.col('bills');
+  let bills = [];
   let all = [], settings = await meta.get(), month = new Date(); month.setDate(1);
   // Composer: "12.50 lunch with Sam"
   const inp = h('textarea', { rows: 1, placeholder: 'Spent $12 on lunch', enterkeyhint: 'done', 'aria-label': 'Add spending' });
   const send = h('button.send', { 'aria-label': 'Add', html: ui.icons.send });
-  const p = ui.page(el, { title: 'Money', actions: [{ icon: 'gear', aria: 'Budget', onclick: budgetSheet }], toolbar: h('div.composer.glass', [inp, send]) });
+  const p = ui.page(el, { title: 'Money', actions: [{ icon: 'repeat', aria: 'Bills and subscriptions', onclick: billsSheet }, { icon: 'gear', aria: 'Budget', onclick: budgetSheet }], toolbar: h('div.composer.glass', [inp, send]) });
   const host = h('div'); p.content.append(host);
   const quick = () => {
     const t = inp.value.trim(); if (!t) return;
@@ -58,6 +61,17 @@ export async function mount(el, ctx) {
         h('i', { style: { position: 'absolute', inset: '0 auto 0 0', width: pct + '%', borderRadius: '5px', background: over ? 'var(--red)' : pct > 85 ? 'var(--orange)' : 'var(--green)', transition: 'width .4s var(--ease)' } }),
         isNow ? h('i', { title: 'Today', style: { position: 'absolute', top: '0', bottom: '0', left: (dayN / dim * 100) + '%', width: '2px', background: 'var(--label)', opacity: '.35' } }) : null]) : null,
       income ? h('div', { style: { marginTop: '12px', color: 'var(--green)', fontWeight: '600' } }, `+ ${fmt(income)} income`) : null])));
+    if (isNow) {
+      const up = bills.map(b => ({ b, d: nextDue(b) })).filter(o => o.d && daysUntil(o.d) <= 14).sort((a, b) => a.d - b.d);
+      if (up.length) host.append(ui.section('Upcoming Bills', up.map(({ b, d }) => {
+        const n = daysUntil(d);
+        return ui.row({ left: h('span', { 'aria-hidden': 'true', html: ui.icons.repeat, style: { width: '30px', height: '30px', borderRadius: '8px', background: n < 0 ? 'var(--red)' : '#636366', color: '#fff', flex: 'none', display: 'grid', placeItems: 'center', padding: '6px' } }),
+          title: b.name, sub: n < 0 ? `Overdue since ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : `Due ${d.toLocaleDateString(undefined, { weekday: n < 7 ? 'long' : undefined, month: n < 7 ? undefined : 'short', day: n < 7 ? undefined : 'numeric' })}`,
+          right: h('span', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [h('span.num', { style: { fontWeight: '600' } }, fmt(+b.amount || 0)),
+            h('button', { onclick: e => { e.stopPropagation(); markPaid(b, d); }, style: { height: '30px', padding: '0 12px', borderRadius: '15px', background: 'var(--tint)', color: '#fff', fontWeight: '600', fontSize: '.875rem' } }, 'Paid')]),
+          onclick: () => editBill(b) });
+      }), 'Brain reminds you the day before. Tap Paid to log it.'));
+    }
     if (!items.length) { host.append(ui.empty(isNow ? 'Nothing spent yet' : 'Nothing this month', 'Type what you spent below, like “$45 gas” or “groceries 120”. Brain sorts it into a category.', 'money')); return; }
     // Category breakdown
     const byCat = {}; items.filter(x => x.kind !== 'income').forEach(x => { const c = x.category || guessCat(x.note); byCat[c] = (byCat[c] || 0) + (+x.amount || 0); });
@@ -94,6 +108,52 @@ export async function mount(el, ctx) {
       h('div.section', h('button.btn.destructive', { onclick: () => { s.close(); money.remove(x.id); ui.toast('Deleted'); } }, 'Delete')));
   }
 
+  /* ---------- Bills and subscriptions ---------- */
+  function markPaid(b, d) {
+    const key = periodKey(b, d);
+    const id = money.addLocal({ amount: +b.amount || 0, note: b.name, kind: 'expense', day: ui.dayKey(), category: b.category || 'bills', bill: b.id });
+    billsCol.update(b.id, { ['paid.' + key]: Date.now() });
+    ui.haptic('success');
+    ui.toast(`${b.name} paid · ${fmt(+b.amount || 0)}`, { action: 'Undo', onAction: () => { money.remove(id); const paid = { ...(b.paid || {}) }; delete paid[key]; billsCol.update(b.id, { paid }); } });
+  }
+  function billsSheet() {
+    const s = ui.sheet({ title: 'Bills', medium: false });
+    const list = h('div'); s.body.append(list);
+    const draw = () => {
+      list.innerHTML = '';
+      const monthly = bills.reduce((t, b) => t + (b.every === 'year' ? (+b.amount || 0) / 12 : (+b.amount || 0)), 0);
+      if (bills.length) list.append(h('div.section', h('div.card', [h('div', { style: { fontSize: '.8125rem', color: 'var(--label-2)', fontWeight: '600', textTransform: 'uppercase' } }, 'About a month'),
+        h('div.num', { style: { font: '700 2rem/1.1 var(--rounded)', marginTop: '4px' } }, fmt(monthly))])));
+      list.append(ui.section(bills.length ? 'Recurring' : null, [
+        ...bills.slice().sort((a, b) => (nextDue(a) || 9e15) - (nextDue(b) || 9e15)).map(b => { const d = nextDue(b); return ui.row({ title: b.name, sub: `${b.every === 'year' ? 'Yearly' : 'Monthly'}${d ? ' · next ' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}`, detail: fmt(+b.amount || 0), chevron: true, onclick: () => editBill(b, draw) }); }),
+        ui.row({ title: 'Add a Bill or Subscription', tint: true, onclick: () => editBill(null, draw) })],
+        'Rent, phone, insurance, Netflix, the gym. Brain reminds you the day before each one is due.'));
+    };
+    s.draw = draw; draw(); billsSheet.redraw = draw;
+  }
+  function editBill(b, after) {
+    const isNew = !b; b = b || { name: '', amount: '', day: new Date().getDate(), every: 'month', month: new Date().getMonth() + 1, category: 'bills' };
+    const name = ui.input(b.name, { placeholder: 'Rent, Netflix…', right: true });
+    const amt = ui.input(b.amount, { type: 'number', inputmode: 'decimal', step: '0.01', right: true, placeholder: '0' });
+    const every = h('select', { 'aria-label': 'Repeats' }, [['month', 'Monthly'], ['year', 'Yearly']].map(([v, l]) => h('option', { value: v }, l))); every.value = b.every || 'month';
+    const mon = h('select', { 'aria-label': 'Month' }, Array.from({ length: 12 }, (_, i) => h('option', { value: i + 1 }, new Date(2000, i, 1).toLocaleDateString(undefined, { month: 'long' })))); mon.value = b.month || 1;
+    const day = h('select', { 'aria-label': 'Day' }, Array.from({ length: 31 }, (_, i) => h('option', { value: i + 1 }, String(i + 1)))); day.value = b.day || 1;
+    const c = h('select', { 'aria-label': 'Category' }, CATS.map(([v, l]) => h('option', { value: v }, l))); c.value = b.category || 'bills';
+    const monRow = ui.field('Month', mon); const syncM = () => { monRow.style.display = every.value === 'year' ? '' : 'none'; }; every.onchange = syncM; syncM();
+    name.addEventListener('change', () => { if (isNew) c.value = guessCat(name.value) === 'other' ? 'bills' : guessCat(name.value); });
+    const s = ui.sheet({ title: isNew ? 'New Bill' : 'Edit Bill', done: isNew ? 'Add' : 'Save', onDone: () => {
+      const data = { name: name.value.trim(), amount: +amt.value || 0, every: every.value, day: +day.value, month: +mon.value, category: c.value };
+      if (!data.name) { ui.toast('Name the bill', { icon: 'info', color: 'var(--orange)' }); return false; }
+      isNew ? billsCol.addLocal({ ...data, paid: {}, since: Date.now() }) : billsCol.update(b.id, data);
+      setTimeout(() => after?.(), 50);
+    } });
+    s.body.append(ui.section(null, [ui.field('Name', name), ui.field('Amount', amt)]),
+      ui.section('Due', [ui.field('Repeats', every), monRow, ui.field('Day of the Month', day)], 'If a month is shorter, Brain uses its last day.'),
+      ui.section(null, [ui.field('Category', c)]),
+      isNew ? null : h('div.section', h('button.btn.destructive', { onclick: async () => { if (await ui.confirmDelete(b.name)) { s.close(); billsCol.remove(b.id); setTimeout(() => after?.(), 50); } } }, 'Delete Bill')));
+    if (isNew) setTimeout(() => name.focus(), 350);
+  }
+
   function budgetSheet() {
     const b = ui.input(settings.budget || '', { type: 'number', inputmode: 'decimal', right: true, placeholder: 'None' });
     ui.sheet({ title: 'Monthly Budget', short: true, done: 'Save', onDone: () => { settings = { ...settings, budget: +b.value || 0 }; meta.set({ budget: settings.budget }); render(); } })
@@ -101,5 +161,6 @@ export async function mount(el, ctx) {
   }
 
   const unsub = money.watch(list => { all = list; render(); }, { order: null });
-  return { unmount: unsub };
+  const unsubB = billsCol.watch(list => { bills = list; render(); billsSheet.redraw?.(); }, { order: null });
+  return { unmount: () => { unsub(); unsubB(); } };
 }

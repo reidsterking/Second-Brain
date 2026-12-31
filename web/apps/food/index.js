@@ -1,7 +1,9 @@
 // Food: describe what you ate; Brain works out the items, asks about portions when needed, and fills in calories.
 // Calories come from the built-in table (foods.js). Apple Intelligence only helps read your words, and estimates
 // foods the table doesn't know (marked "Estimate"). Everything is editable before saving.
-// Data: food { day, meal, name, cal, protein, carbs, fat, qty?, serving?, source?: 'table'|'estimate'|'manual' }
+// Data: food { day, meal, name, cal, protein, carbs, fat, qty?, serving?, source?: 'table'|'estimate'|'manual'|'barcode'|'label' }
+//       meta/food { favorites: [{ name, cal, protein, carbs, fat, serving }] }   meta/profile { calorieTarget, proteinTarget }
+// Photos (barcode, nutrition label, plate) are read on the iPhone and never stored.
 import { match, quantity, nutrition, splitMeal, sizeWord } from './foods.js';
 import * as ai from '/core/ai.js';
 
@@ -9,16 +11,18 @@ const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 const mealNow = () => { const h = new Date().getHours(); return h < 10.5 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 21 ? 'Dinner' : 'Snacks'; };
 
 export async function mount(el, ctx) {
-  const { ui, db } = ctx; const { h } = ui;
-  const food = db.col('food');
+  const { ui, db, native } = ctx; const { h } = ui;
+  const food = db.col('food'), fmeta = db.meta('food');
   const prof = await db.meta('profile').get();
-  const target = prof.calorieTarget || 2200, pTarget = prof.proteinTarget || 0;
+  let target = prof.calorieTarget || 2200, pTarget = prof.proteinTarget || 0, hasGoal = !!prof.calorieTarget;
+  let favorites = (await fmeta.get().catch(() => ({}))).favorites || [];
   let all = [], day = ui.dayKey();
   const sum = (xs, k) => Math.round(xs.reduce((s, x) => s + (+x[k] || 0), 0));
 
   const box = h('textarea', { placeholder: 'Describe what you ate', rows: 1, 'aria-label': 'Describe what you ate', enterkeyhint: 'go' });
   const send = h('button.send', { 'aria-label': 'Add meal', html: ui.icons.send, disabled: true, onclick: () => analyze(box.value) });
-  const p = ui.page(el, { title: 'Food', actions: [{ icon: 'plus', aria: 'Add food by hand', onclick: () => edit() }], toolbar: h('div.composer.glass', [box, send]) });
+  const cam = h('button.tool', { 'aria-label': 'Add from a photo', html: ui.icons.camera, onclick: () => fromPhoto() });
+  const p = ui.page(el, { title: 'Food', actions: [{ icon: 'plus', aria: 'Add food by hand', onclick: () => edit() }], toolbar: h('div.composer.glass', [cam, box, send]) });
   const head = h('div'), list = h('div');
   p.content.append(head, list);
   box.addEventListener('input', () => { send.disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = Math.min(120, box.scrollHeight) + 'px'; });
@@ -33,7 +37,9 @@ export async function mount(el, ctx) {
       h('button.nav-btn.icon-only', { 'aria-label': 'Previous day', html: ui.icons.back, onclick: () => { day = ui.dayKey(ui.addDays(ui.parseDay(day), -1)); render(); } }),
       h('div', { style: { minWidth: '130px', textAlign: 'center', fontWeight: '600' } }, ui.relDay(day)),
       h('button.nav-btn.icon-only', { 'aria-label': 'Next day', html: ui.icons.back, style: { transform: 'scaleX(-1)', visibility: day === ui.dayKey() ? 'hidden' : 'visible' }, onclick: () => { day = ui.dayKey(ui.addDays(ui.parseDay(day), 1)); render(); } })]),
-      h('div.section', h('div.card', { style: { display: 'flex', gap: '18px', alignItems: 'center' } }, [
+      !hasGoal && day === ui.dayKey() ? h('div.section', h('button.card', { style: { display: 'flex', alignItems: 'center', gap: '12px', width: '100%', textAlign: 'left' }, onclick: goals }, [
+        ui.glyph('#34c759', 'flame'), h('div', { style: { flex: '1' } }, [h('div', { style: { fontWeight: '600' } }, 'Set your daily goal'), h('div', { style: { color: 'var(--label-2)', fontSize: '.875rem' } }, 'Calories and protein, so Brain can tell you what’s left.')])])) : '',
+      h('div.section', h('div.card', { role: 'button', 'aria-label': 'Daily goals', onclick: goals, style: { display: 'flex', gap: '18px', alignItems: 'center', cursor: 'pointer' } }, [
         h('div.ring', { style: { '--p': Math.min(100, Math.round(cal / target * 100)), '--c': left < 0 ? 'var(--orange)' : 'var(--teal)', '--size': '120px', '--w': '12px', margin: '0' } },
           h('div', [h('div.r-v.num', { style: { fontSize: '1.75rem' } }, Math.abs(left).toLocaleString()), h('div.r-k', left >= 0 ? 'left' : 'over')])),
         h('div', { style: { flex: '1', display: 'flex', flexDirection: 'column', gap: '10px' } }, [
@@ -42,6 +48,13 @@ export async function mount(el, ctx) {
           macro('Carbs', sum(xs, 'carbs'), 0, 'var(--orange)', 'g'),
           macro('Fat', sum(xs, 'fat'), 0, 'var(--yellow)', 'g')])])));
     list.innerHTML = '';
+    // Quick add: favorites, and repeat yesterday's meal when today's is still empty
+    const nowMeal = day === ui.dayKey() ? mealNow() : 'Lunch';
+    const yest = all.filter(x => x.day === ui.dayKey(ui.addDays(ui.parseDay(day), -1)) && (x.meal || 'Snacks') === nowMeal);
+    const quick = [
+      ...(yest.length && !xs.some(x => (x.meal || 'Snacks') === nowMeal) ? [h('button.chip', { onclick: () => repeat(yest, nowMeal) }, [h('span', { html: ui.icons.repeat, style: { display: 'inline-flex', width: '16px' } }), `Yesterday’s ${nowMeal.toLowerCase()}`])] : []),
+      ...favorites.map(f => h('button.chip', { onclick: () => quickAdd(f, nowMeal) }, [h('span', { html: ui.icons.star, style: { display: 'inline-flex', width: '15px', color: 'var(--yellow)' } }), f.name]))];
+    if (quick.length) list.append(h('div.chips', quick));
     for (const m of MEALS) {
       const ms = xs.filter(x => (x.meal || 'Snacks') === m);
       if (!ms.length && m !== mealNow()) continue;
@@ -57,16 +70,105 @@ export async function mount(el, ctx) {
       max ? h('div.progress', { style: { marginTop: '4px', height: '5px' } }, h('i', { style: { width: Math.min(100, v / max * 100) + '%', background: color } })) : null]);
   }
 
+  /* ---------- Goals, favorites, repeat ---------- */
+  function goals() {
+    const c = ui.input(hasGoal ? target : '', { type: 'number', inputmode: 'numeric', right: true, placeholder: '2200' });
+    const pr = ui.input(pTarget || '', { type: 'number', inputmode: 'numeric', right: true, placeholder: '140' });
+    const preset = (cal, prot) => () => { c.value = cal; pr.value = prot; ui.haptic('selection'); };
+    ui.sheet({ title: 'Daily Goals', done: 'Save', onDone: async () => {
+      const cal = Math.round(+c.value), prot = Math.round(+pr.value);
+      if (!(cal >= 800 && cal <= 6000)) { ui.toast('Pick a calorie goal between 800 and 6,000', { icon: 'info', color: 'var(--orange)' }); return false; }
+      await db.meta('profile').set({ calorieTarget: cal, proteinTarget: prot || null });
+      target = cal; pTarget = prot || 0; hasGoal = true; render();
+    } }).body.append(h('div', { style: { height: '4px' } }),
+      ui.section(null, [ui.field('Calories', c), ui.field('Protein (g)', pr)], 'A common starting point is about 0.7 to 1 g of protein per pound of body weight. Adjust as you learn what works.'),
+      ui.section('Start From', [ui.row({ title: 'Lose weight', detail: '1,800 cal', onclick: preset(1800, 140) }), ui.row({ title: 'Maintain', detail: '2,200 cal', onclick: preset(2200, 130) }), ui.row({ title: 'Build muscle', detail: '2,700 cal', onclick: preset(2700, 170) })]));
+  }
+  function quickAdd(f, meal) {
+    const id = food.addLocal({ day, meal, name: f.name, cal: f.cal, protein: f.protein || 0, carbs: f.carbs || 0, fat: f.fat || 0, qty: 1, serving: f.serving || '1 serving', source: 'manual' });
+    ui.haptic('success'); ui.toast(`${f.name} added to ${meal}`, { action: 'Undo', onAction: () => food.remove(id) });
+  }
+  function repeat(items, meal) {
+    const ids = items.map(x => food.addLocal({ day, meal, name: x.name, cal: x.cal, protein: x.protein || 0, carbs: x.carbs || 0, fat: x.fat || 0, qty: x.qty || 1, serving: x.serving || '1 serving', source: x.source || 'manual' }));
+    ui.haptic('success'); ui.toast(`Added ${items.length} item${items.length === 1 ? '' : 's'} · ${sum(items, 'cal').toLocaleString()} cal`, { action: 'Undo', onAction: () => ids.forEach(i => food.remove(i)) });
+  }
+  const isFav = name => favorites.some(f => f.name.toLowerCase() === String(name).toLowerCase());
+  async function toggleFav(x) {
+    favorites = isFav(x.name) ? favorites.filter(f => f.name.toLowerCase() !== x.name.toLowerCase())
+      : [...favorites, { name: x.name, cal: x.cal || 0, protein: x.protein || 0, carbs: x.carbs || 0, fat: x.fat || 0, serving: x.serving || '1 serving' }].slice(-12);
+    await fmeta.set({ favorites }); render();
+  }
+
+  /* ---------- From a photo: barcode, nutrition label, or the plate itself ---------- */
+  async function fromPhoto() {
+    if (!(await native.has('vision'))) { ui.toast('Photos work in the Brain iPhone app. Update it from your Mac.', { icon: 'info', color: 'var(--orange)' }); return; }
+    const src = await ui.actions('Add food from a photo. Point at a barcode, a nutrition label, or your plate.', [{ label: 'Take Photo', value: 'camera' }, { label: 'Choose from Library', value: 'library' }]);
+    if (!src || src === 'Cancel') return;
+    let r; try { r = await native.vision.capture(src); } catch (e) { ui.toast(e.message || 'Camera didn’t open', { icon: 'info', color: 'var(--orange)' }); return; }
+    if (!r || r.cancelled) return;
+    const meal = day === ui.dayKey() ? mealNow() : 'Lunch';
+    if (r.barcodes?.length) {
+      const t = ui.toast('Looking up the barcode…', { icon: 'search' });
+      for (const code of r.barcodes.filter(c => /^\d{8,14}$/.test(c))) {
+        const it = await lookupBarcode(code).catch(() => null);
+        if (it) return review([it], `Barcode ${code}`, meal);
+      }
+      ui.toast('That barcode isn’t in the food database yet. Try a photo of the nutrition label.', { icon: 'info', color: 'var(--orange)' });
+      return;
+    }
+    const lab = readLabel(r.text || []);
+    if (lab) { const it = lab; review([it], 'From the nutrition label. Tap the item to name it.', meal); setTimeout(() => editItem(it, () => {}), 500); return; }
+    const guess = plateGuess(r.labels || []);
+    if (guess) {
+      box.value = guess; box.dispatchEvent(new Event('input')); box.focus();
+      ui.toast(`Looks like ${guess}. Fix it if needed, add how much, then tap send.`, { icon: 'sparkle' });
+      return;
+    }
+    ui.toast('Couldn’t read that photo. Try closer, with good light.', { icon: 'info', color: 'var(--orange)' });
+  }
+  async function lookupBarcode(code) {
+    const d = await native.getJSON(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,serving_size,nutriments`);
+    const pr = d?.product; if (!pr || d.status === 0) return null;
+    const n = pr.nutriments || {}, hasServ = n['energy-kcal_serving'] != null;
+    const g = k => +(hasServ ? n[k + '_serving'] : n[k + '_100g']) || 0;
+    const per = { cal: Math.round(g('energy-kcal')), protein: g('proteins'), carbs: g('carbohydrates'), fat: g('fat') };
+    if (!per.cal && !per.protein) return null;
+    const name = [pr.brands?.split(',')[0], pr.product_name].filter(Boolean).join(' ').slice(0, 60) || 'Packaged food';
+    const it = { name, serving: hasServ ? String(pr.serving_size || '1 serving').slice(0, 30) : '100 g', qty: 1, mult: 1, per, source: 'barcode' };
+    return Object.assign(it, recalc(it, 1, 1));
+  }
+  function readLabel(lines) {
+    const t = lines.join('\n'), num = re => { const m = t.match(re); return m ? +m[1] : null; };
+    const cal = num(/calories(?!\s*from)[^\d\n]{0,12}\n?\s*(\d{1,4})/i);
+    const protein = num(/protein[^\d]{0,8}(\d+(?:\.\d+)?)\s*g/i), fat = num(/total\s*fat[^\d]{0,8}(\d+(?:\.\d+)?)\s*g/i), carbs = num(/total\s*carb\w*\.?[^\d]{0,8}(\d+(?:\.\d+)?)\s*g/i);
+    if (cal == null || (protein == null && fat == null && carbs == null)) return null;
+    const serv = (t.match(/serving\s*size[:\s]*([^\n]{1,30})/i) || [])[1];
+    const per = { cal, protein: protein || 0, carbs: carbs || 0, fat: fat || 0 };
+    const it = { name: 'Packaged food', serving: (serv || '1 serving').trim().slice(0, 30), qty: 1, mult: 1, per, source: 'label' };
+    return Object.assign(it, recalc(it, 1, 1));
+  }
+  const GENERIC = new Set(['food', 'dish', 'meal', 'cuisine', 'plate', 'tableware', 'table', 'dining_table', 'bowl', 'container', 'produce', 'dessert', 'snack', 'baked_goods', 'ingredient', 'cooking', 'fast_food', 'indoor', 'kitchen', 'people', 'adult', 'hand']);
+  function plateGuess(labels) {
+    const words = labels.map(l => ({ w: String(l.id).replace(/_/g, ' ').toLowerCase(), c: l.conf, g: GENERIC.has(l.id) }));
+    const known = words.filter(x => !x.g && match(x.w)).slice(0, 2).map(x => x.w);
+    if (known.length) return known.join(' and ');
+    const any = words.find(x => !x.g && x.c > 0.3);
+    return any ? any.w : null;
+  }
+
   /* ---------- Describe a meal ---------- */
   async function analyze(text) {
     text = text.trim(); if (!text) return;
     const meal = box.dataset.meal || (day === ui.dayKey() ? mealNow() : 'Lunch');
     delete box.dataset.meal; box.value = ''; box.style.height = ''; send.disabled = true;
+    return review(readItems(text), `“${text}”`, meal);
+  }
+  async function review(itemsP, caption, meal) {
     const s = ui.sheet({ title: 'Check Your Meal', done: 'Save', onDone: () => save() });
     const body = h('div');
-    s.body.append(h('div.section', h('div', { style: { color: 'var(--label-2)', fontSize: '.9375rem', padding: '0 4px' } }, `“${text}”`)), body);
+    s.body.append(h('div.section', h('div', { style: { color: 'var(--label-2)', fontSize: '.9375rem', padding: '0 4px' } }, caption)), body);
     body.append(h('div.section', h('div.card', [h('div.shimmer', { style: { height: '18px', width: '60%' } }), h('div.shimmer', { style: { height: '18px', width: '80%', marginTop: '12px' } }), h('div', { style: { color: 'var(--label-2)', fontSize: '.875rem', marginTop: '12px' } }, 'Looking up each food…')])));
-    let items = await readItems(text);
+    let items = await itemsP;
     let mealSel = meal;
     function draw() {
       body.innerHTML = '';
@@ -89,7 +191,7 @@ export async function mount(el, ctx) {
           h('button.nav-btn.icon-only', { 'aria-label': 'Less', style: { width: '36px', minWidth: '36px', height: '36px', background: 'var(--fill-2)' }, onclick: e => { e.stopPropagation(); step(-0.5); } }, '−'),
           h('button.nav-btn.icon-only', { 'aria-label': 'More', style: { width: '36px', minWidth: '36px', height: '36px', background: 'var(--fill-2)' }, onclick: e => { e.stopPropagation(); step(0.5); } }, '+')]));
         return ui.swipe(r, [{ label: 'Remove', onclick: () => { items.splice(i, 1); draw(); } }]);
-      }), items.some(x => x.source === 'estimate') ? 'Estimates come from Apple Intelligence on your iPhone. Check them against the package if you have it.' : 'Calories come from Brain’s nutrition table. Tap an item to adjust it.'));
+      }), items.some(x => x.source === 'barcode') ? 'From the Open Food Facts database. Check the serving size against the package.' : items.some(x => x.source === 'label') ? 'Read from the label in your photo. Double-check the numbers if the photo was blurry.' : items.some(x => x.source === 'estimate') ? 'Estimates come from Apple Intelligence on your iPhone. Check them against the package if you have it.' : 'Calories come from Brain’s nutrition table. Tap an item to adjust it.'));
       body.append(h('div.section', h('button.btn.secondary', { onclick: () => { const it = blank(); items.push(it); editItem(it, draw); } }, 'Add Another Food')));
     }
     function save() {
@@ -169,6 +271,8 @@ export async function mount(el, ctx) {
     s.body.append(h('div', { style: { height: '4px' } }), ui.section(null, [h('div.row', name), ui.field('Meal', mealI)]),
       ui.section(null, [ui.field('Calories', cal), ui.field('Protein (g)', pr), ui.field('Carbs (g)', cb), ui.field('Fat (g)', ft)]),
       !x.id && recent.length ? ui.section('Recent', recent.map(r => ui.row({ title: r.name, detail: String(r.cal || 0), onclick: () => { name.value = r.name; cal.value = r.cal || ''; pr.value = r.protein || ''; cb.value = r.carbs || ''; ft.value = r.fat || ''; } }))) : null,
+      x.id ? ui.section(null, [ui.row({ title: isFav(x.name) ? 'Remove from Favorites' : 'Add to Favorites', tint: true, onclick: () => { toggleFav(x); s.close(); ui.toast(isFav(x.name) ? 'Added to Favorites. It’s one tap from the top of Food.' : 'Removed from Favorites', { icon: 'star' }); } })],
+        'Favorites show at the top of Food so you can add them in one tap.') : null,
       x.id ? ui.section(null, [ui.row({ title: 'Delete', danger: true, onclick: () => { food.remove(x.id); s.close(); } })]) : null);
   }
 

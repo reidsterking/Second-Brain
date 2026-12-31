@@ -54,6 +54,10 @@ struct BrainWebView: UIViewRepresentable {
 
         // Open anything outside the app (e.g. links in notes) in Safari.
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            // Call, text, FaceTime and email links open the right iPhone app.
+            if let url = action.request.url, ["tel", "sms", "facetime", "facetime-audio", "mailto"].contains(url.scheme ?? "") {
+                UIApplication.shared.open(url); decisionHandler(.cancel); return
+            }
             if let url = action.request.url, let host = url.host, action.targetFrame?.isMainFrame != false,
                host != appURL.host, url.scheme?.hasPrefix("http") == true {
                 UIApplication.shared.open(url); decisionHandler(.cancel); return

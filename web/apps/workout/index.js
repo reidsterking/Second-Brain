@@ -3,6 +3,8 @@
 //       meta/workout { equipment: [...], days: 2-6, goal: 'strength'|'muscle'|'fit', minutes, swaps: { key: exerciseName } }
 import { EQUIPMENT, sessionFor, options, parseEquipment } from './library.js';
 
+import * as notify from '/core/notify.js';
+
 export async function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
   const workouts = db.col('workouts');
@@ -91,6 +93,26 @@ export async function mount(el, ctx) {
     const name = h('input.title-input', { value: w.name }); name.oninput = () => { w.name = name.value; save(); };
     const day = ui.input(w.day, { type: 'date', right: true }); day.onchange = () => { w.day = day.value; save(); };
     const host = h('div');
+    // Rest timer: starts when you tick a set. Length follows your goal; a notification fires if Brain is in the background.
+    const goalRest = { strength: 150, muscle: 90, fit: 60 }[(await db.meta('workout').get().catch(() => ({}))).goal] || 90;
+    const rest = (() => {
+      let end = 0, tm = null;
+      const label = h('span.num', { style: { minWidth: '52px', fontWeight: '700', fontSize: '1.125rem' } });
+      const btn = (t, f, aria) => h('button', { 'aria-label': aria, onclick: f, style: { height: '36px', minWidth: '44px', padding: '0 10px', borderRadius: '18px', background: 'rgba(255,255,255,.18)', color: '#fff', fontWeight: '600' } }, t);
+      const pill = h('div.glass', { role: 'timer', 'aria-live': 'off', style: { position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(var(--safe-b) + 18px)', zIndex: 30, display: 'none', alignItems: 'center', gap: '8px', padding: '6px 6px 6px 14px', borderRadius: '24px', background: 'color-mix(in srgb, var(--green) 85%, #000)', color: '#fff', boxShadow: '0 8px 24px rgba(0,0,0,.25)' } },
+        [h('span', { html: ui.icons.timer, style: { width: '20px', height: '20px', display: 'inline-flex' } }), label, btn('−15', () => add(-15), 'Fifteen seconds less'), btn('+15', () => add(15), 'Fifteen seconds more'), btn('Skip', () => stop(), 'Skip rest')]);
+      const tickF = () => {
+        const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+        label.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        if (!left) { ui.haptic('success'); ui.toast('Rest’s up. Next set!', { icon: 'timer' }); stop(); }
+      };
+      const sched = () => { notify.setSource('workout', [{ id: 'rest', title: 'Rest is over', body: 'Time for your next set.', at: end, priority: true, url: '#/workout/' + id }]); };
+      function start() { end = Date.now() + goalRest * 1000; pill.style.display = 'flex'; clearInterval(tm); tm = setInterval(tickF, 250); tickF(); sched(); }
+      function add(sec) { end = Math.max(Date.now() + 5000, end + sec * 1000); tickF(); sched(); }
+      function stop() { clearInterval(tm); tm = null; pill.style.display = 'none'; notify.setSource('workout', []); }
+      return { pill, start, stop };
+    })();
+    p.view.append(rest.pill);
     const dl = h('datalist', { id: 'ex-list' }, knownExercises().map(n => h('option', { value: n })));
     const draw = () => {
       host.innerHTML = '';
@@ -103,7 +125,10 @@ export async function mount(el, ctx) {
           const reps = h('input.inline', { type: 'number', inputmode: 'numeric', value: s.reps ?? '', placeholder: prevSets?.[j]?.reps ?? (s.hint ? s.hint.split('×')[1] : 'reps'), style: 'text-align:center' });
           const wt = h('input.inline', { type: 'number', inputmode: 'decimal', value: s.weight ?? '', placeholder: prevSets?.[j]?.weight ?? (s.hint ? s.hint.split('×')[0] : 'lb'), style: 'text-align:center' });
           reps.oninput = () => { s.reps = reps.value; save(); }; wt.oninput = () => { s.weight = wt.value; save(); };
-          return h('div.row', [h('span', { style: { color: 'var(--label2)', width: '44px' } }, 'Set ' + (j + 1)), wt, h('span', { style: { color: 'var(--label3)' } }, '×'), reps,
+          const tick = h('button', { 'aria-label': s.done ? 'Set done' : 'Mark set done and start rest', 'aria-pressed': String(!!s.done), html: ui.icons.check,
+            style: { width: '30px', height: '30px', borderRadius: '15px', flex: 'none', display: 'grid', placeItems: 'center', padding: '6px', background: s.done ? 'var(--green)' : 'var(--fill-2)', color: s.done ? '#fff' : 'var(--label-3)' },
+            onclick: () => { s.done = !s.done; if (s.done && !s.reps && reps.placeholder && !isNaN(+reps.placeholder)) s.reps = reps.placeholder; if (s.done && !s.weight && wt.placeholder && !isNaN(+wt.placeholder)) s.weight = wt.placeholder; save(); draw(); ui.haptic(s.done ? 'success' : 'light'); if (s.done) rest.start(); } });
+          return h('div.row', [tick, h('span', { style: { color: 'var(--label2)', width: '44px' } }, 'Set ' + (j + 1)), wt, h('span', { style: { color: 'var(--label3)' } }, '×'), reps,
             h('button', { style: { color: 'var(--label3)', fontSize: '20px', padding: '0 4px' }, 'aria-label': 'Remove set', onclick: () => { ex.sets.splice(j, 1); save(); draw(); } }, '−')]);
         });
         host.append(ui.section(null, [h('div.row', [nm, h('button.nav-btn', { style: { color: 'var(--red)', fontSize: '15px' }, onclick: async () => { if (await ui.confirmDelete('this exercise')) { w.exercises.splice(i, 1); save(); draw(); } } }, 'Remove')]),
@@ -115,7 +140,7 @@ export async function mount(el, ctx) {
     const notes = ui.textarea(w.notes, { placeholder: 'Notes', rows: 2 }); notes.oninput = () => { w.notes = notes.value; save(); };
     p.content.append(dl, name, ui.section(null, [ui.field('Date', day)]), host, ui.section('Notes', [h('div.row', notes)]));
     draw();
-    return () => save.flush();
+    return () => { rest.stop(); save.flush(); };
   }
   let flush = null;
   async function route(path) { flush?.(); flush = null; at = path[0] || ''; if (path[0] === 'setup') setup(false); else if (path[0]) flush = await open(path[0]); else home(); }

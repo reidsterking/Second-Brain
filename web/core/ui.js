@@ -36,6 +36,13 @@ export const icons = {
   trash: I('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
   pin: I('<path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/>'),
   more: I('<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>'),
+  camera: I('<path d="M4 8.5A2 2 0 0 1 6 6.5h1.6l1.3-2h6.2l1.3 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.4"/>'),
+  phone: I('<path d="M6.6 3.8 9 3.5l1.5 4-1.9 1.3a10.5 10.5 0 0 0 6.6 6.6l1.3-1.9 4 1.5-.3 2.4a2 2 0 0 1-2.1 1.7C10.6 18.6 5.4 13.4 4.9 5.9a2 2 0 0 1 1.7-2.1z"/>'),
+  message: I('<path d="M12 4.5c4.7 0 8.5 3 8.5 6.8s-3.8 6.8-8.5 6.8c-.9 0-1.8-.1-2.6-.3L5 19.5l1.2-3.6C4.5 14.7 3.5 13.1 3.5 11.3 3.5 7.5 7.3 4.5 12 4.5z"/>'),
+  video: I('<rect x="3.5" y="6.5" width="12" height="11" rx="2.5"/><path d="m15.5 10.5 5-3v9l-5-3"/>'),
+  gift: I('<rect x="4" y="8.5" width="16" height="4" rx="1"/><path d="M5.5 12.5V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6.5M12 8.5V20M12 8.5C10.5 5 7.5 4.6 7 6.3S9 8.5 12 8.5zM12 8.5c1.5-3.5 4.5-3.9 5-2.2S15 8.5 12 8.5z"/>'),
+  timer: I('<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V10M10 3.5h4M18.5 7l1.2-1.2"/>'),
+  repeat: I('<path d="M4.5 11V9.5a3 3 0 0 1 3-3h11M15.5 3.5l3 3-3 3M19.5 13v1.5a3 3 0 0 1-3 3h-11M8.5 20.5l-3-3 3-3"/>'),
   sparkle: I('<path d="M12 3.5l1.6 4.4a3 3 0 0 0 1.8 1.8l4.4 1.6-4.4 1.6a3 3 0 0 0-1.8 1.8L12 19.1l-1.6-4.4a3 3 0 0 0-1.8-1.8L4.2 11.3l4.4-1.6a3 3 0 0 0 1.8-1.8z"/><path d="M19 3v3M17.5 4.5h3"/>'),
   send: I('<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>', 'stroke-width="2.4"'),
   mic: I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
@@ -103,7 +110,7 @@ export function page(host, opts) {
   const body = h('div.app-body', [h('div.top-spacer')]);
   if (opts.large !== false && opts.title) body.append(h('h1.large-title', opts.title));
   if (opts.subtitle) body.append(h('div.subtitle', opts.subtitle));
-  const content = h('div');
+  const content = h('div'); { const ap = content.append.bind(content); content.append = (...xs) => ap(...xs.filter(x => x != null && x !== false)); }
   body.append(content);
   body.addEventListener('scroll', () => nav.classList.toggle('scrolled', body.scrollTop > 8), { passive: true });
   view.append(nav, body);
@@ -190,6 +197,7 @@ export function sheet(opts) {
   const doneBtn = opts.onDone ? h('button.nav-btn.prominent', { onclick: async () => {
     doneBtn.disabled = true; try { if ((await opts.onDone()) !== false) { haptic('success'); close(); } } finally { doneBtn.disabled = false; } } }, opts.done || 'Done') : h('span');
   const body = h('div.s-body');
+  const ap = body.append.bind(body); body.append = (...xs) => ap(...xs.filter(x => x != null && x !== false)); // skip null/false parts
   const head = h('div.s-head', [h('div.left', h('button.nav-btn.glass' + (opts.cancel ? '' : '.icon-only'), { onclick: close, 'aria-label': opts.cancel || 'Close' }, opts.cancel ? opts.cancel : svg(icons.close))),
     h('div.mid', opts.title || ''), h('div.right', doneBtn)]);
   s.append(h('div.grabber'), head, body);

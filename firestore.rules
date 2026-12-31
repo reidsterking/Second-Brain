@@ -15,7 +15,7 @@ service cloud.firestore {
     }
     match /users/{uid}/{col}/{id} {
       allow read: if isCheckin(uid) && col in ['tasks', 'habits', 'goals', 'food', 'workouts', 'inbox', 'ai_messages', 'ai_suggestions', 'nudges',
-                                               'notes', 'journal', 'people', 'money', 'meta'];
+                                               'notes', 'journal', 'people', 'money', 'bills', 'meta'];
       allow create: if isCheckin(uid) && request.resource.data.source == 'claude' && (
         (col == 'ai_messages' && request.resource.data.role == 'assistant') ||
         (col == 'ai_suggestions' && request.resource.data.status == 'pending' && request.resource.data.col in ['tasks', 'notes', 'habits', 'goals']) ||

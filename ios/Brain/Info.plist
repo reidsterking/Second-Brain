@@ -16,6 +16,8 @@
 	<string>Brain reads your sleep, steps, heart rate and workouts to show your health and give you tips. Nothing is written to Health.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Brain shows your calendars, including shared family calendars, alongside your tasks and plans.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo of a food label, barcode, your plate or a receipt. Brain reads it on your iPhone and doesn't keep the photo.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock your Brain.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

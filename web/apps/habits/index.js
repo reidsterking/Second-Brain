@@ -1,5 +1,6 @@
 // Habits with reminders.
-// Data: habits { name, color, log: { 'YYYY-MM-DD': true }, archived, cue?, remind?: [{ hour, minute, weekday? }] }
+// Data: habits { name, color, log: { 'YYYY-MM-DD': true }, archived, cue?, remind?: [{ hour, minute, weekday? }],
+//               auto?: { metric: 'steps'|'exerciseMin'|'activeEnergy', goal } }  (auto: checked off from Apple Health)
 const COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#a2845e', '#ff6482'];
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -56,6 +57,16 @@ export function mount(el, ctx) {
     const sw = h('div', { style: { display: 'flex', gap: '10px', padding: '12px 16px', flexWrap: 'wrap' } });
     const draw = () => { sw.innerHTML = ''; COLORS.forEach(c => sw.append(h('button', { 'aria-label': 'Color', onclick: () => { color = c; draw(); }, style: { width: '36px', height: '36px', borderRadius: '18px', background: c, outline: c === color ? '3px solid var(--label-2)' : 'none', outlineOffset: '2px' } }))); };
     draw();
+    // Check off automatically from Apple Health
+    const AUTO = [['', 'Off'], ['steps', 'Steps'], ['exerciseMin', 'Exercise Minutes'], ['activeEnergy', 'Active Calories']];
+    const metric = h('select', { 'aria-label': 'Check off automatically' }, AUTO.map(([v, l]) => h('option', { value: v }, l)));
+    metric.value = hb.auto?.metric || '';
+    const goal = ui.input(hb.auto?.goal || '', { type: 'number', inputmode: 'numeric', right: true, placeholder: '8000' });
+    const goalRow = ui.field('Goal', goal);
+    const syncAuto = () => { goalRow.style.display = metric.value ? '' : 'none'; if (metric.value && !goal.value) goal.value = { steps: 8000, exerciseMin: 30, activeEnergy: 500 }[metric.value]; };
+    metric.onchange = syncAuto;
+    name.addEventListener('change', () => { const m = /(\d[\d,.]*)\s*(k)?\s*steps/i.exec(name.value); if (m && !metric.value) { metric.value = 'steps'; goal.value = Math.round(parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1)); syncAuto(); } });
+    syncAuto();
     const timesHost = h('div');
     const drawTimes = () => {
       timesHost.innerHTML = '';
@@ -70,11 +81,13 @@ export function mount(el, ctx) {
     drawTimes();
     const s = ui.sheet({ title: hb.id ? 'Edit Habit' : 'New Habit', done: hb.id ? 'Save' : 'Add', onDone: async () => {
       if (!name.value.trim()) { ui.toast('Name your habit', { icon: 'info', color: 'var(--orange)' }); return false; }
-      const data = { name: name.value.trim(), color, cue: cue.value.trim(), remind: times };
+      const data = { name: name.value.trim(), color, cue: cue.value.trim(), remind: times, auto: metric.value && +goal.value > 0 ? { metric: metric.value, goal: +goal.value } : null };
+      if (data.auto) { localStorage.setItem('brain.healthAsked', '1'); native.health.request().catch(() => {}); }
       if (times.length && native.isNative()) { try { const st = await native.notifications.status(); if (!st?.authorized) await native.notifications.request(); } catch {} }
       hb.id ? habits.update(hb.id, data) : habits.addLocal({ ...data, log: {}, archived: false });
     } });
     s.body.append(h('div', { style: { height: '4px' } }), ui.section(null, [h('div.row', name), h('div.row', cue)]), ui.section('Color', [sw]), timesHost,
+      ui.section('Check Off Automatically', [ui.field('From Apple Health', metric), goalRow], 'Brain ticks this habit for you once you hit the goal. Your Health data stays on your iPhone.'),
       hb.id ? ui.section(null, [ui.row({ title: 'Archive Habit', danger: true, onclick: () => { habits.update(hb.id, { archived: true }); s.close(); ui.toast('Archived', { action: 'Undo', onAction: () => habits.update(hb.id, { archived: false }) }); } })], 'Archived habits keep their history.') : null);
     if (!hb.id) setTimeout(() => name.focus(), 350);
   }

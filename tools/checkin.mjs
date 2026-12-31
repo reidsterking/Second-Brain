@@ -105,6 +105,7 @@ function read() {
   const notes = L('notes'); if (notes) out.notes = notes.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 25).map(x => ({ id: x.id, title: x.title, body: clip(x.body, 400), pinned: !!x.pinned, updated: dayKey(x.updatedAt) }));
   const journal = L('journal'); if (journal) out.journal = journal.filter(x => (x.day || '') >= since(6)).map(x => ({ day: x.day, mood: x.mood, body: clip(x.body, 600) }));
   const people = L('people'); if (people) out.people = people.map(x => ({ id: x.id, name: x.name, relation: x.relation, birthday: x.birthday || null, keepInTouchDays: x.every || 0, lastContact: x.lastContact ? dayKey(x.lastContact) : null, recentFacts: (x.facts || []).slice(-3).map(f => f.text) }));
+  const bills = L('bills'); if (bills) out.bills = bills.map(b => ({ name: b.name, amount: b.amount, day: b.day, every: b.every, month: b.month || null, paid: Object.keys(b.paid || {}) }));
   const money = L('money'); if (money) out.money = money.filter(x => (x.day || '') >= since(30)).map(x => ({ day: x.day, amount: x.amount, note: x.note, kind: x.kind, category: x.category }));
   process.stdout.write(JSON.stringify(out, null, 1));
 }
