@@ -8,7 +8,7 @@ service cloud.firestore {
     // The limited "check-in" account used by Claude's scheduled check-ins. It can read the collections Reid
     // approved and can only ADD messages, nudges and suggestions marked source 'claude'. No edits, no deletes.
     function isCheckin(uid) {
-      return request.auth != null && request.auth.uid == 'CHECKIN_UID_PENDING' && uid == 'eHGs7o0LGaZzzroj7eDluUT1A8b2';
+      return request.auth != null && request.auth.uid == '0DzN6rn7Fmh8EAUJgRD8nxFE7tC2' && uid == 'eHGs7o0LGaZzzroj7eDluUT1A8b2';
     }
     match /users/{uid}/{document=**} {
       allow read, write: if isOwner(uid);
