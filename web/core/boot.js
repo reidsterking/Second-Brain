@@ -11,7 +11,7 @@ import { h, icons } from './ui.js';
 import * as native from './native.js';
 import * as notify from './notify.js';
 import * as widgets from './widgets.js';
-import { purgeWork, pickupAt, WORK_TTL } from '/apps/notes/work.js';
+import { purgeWork } from '/apps/notes/work.js';
 import { usualLeave, clock, EARLY } from '/apps/tasks/leave.js';
 import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus, recordUpdate } from './updater.js';
 
@@ -275,13 +275,7 @@ function startWatchers() {
     const cur = list.find(x => !x.end);
     notify.setSource('shift', cur && cur.start + 10 * 36e5 > Date.now() ? [{ id: 'shift.long.' + cur.id, title: 'Still on shift?', body: 'You started 10 hours ago. Tap to end your shift and log your tips.', at: cur.start + 10 * 36e5, url: '#/notes/work', thread: 'work' }] : []);
   }, { order: null }));
-  // Pickup heads-up: 5 minutes before an open order's pickup time.
-  state.unsubs.push(db.col('work_orders').watch(list => {
-    const now = Date.now();
-    notify.setSource('work', list.filter(o => !o.done && o.pickup && (o.createdAt || now) > now - WORK_TTL).map(o => ({ o, at: pickupAt(o.pickup, o.createdAt || now) }))
-      .filter(x => x.at && x.at - 5 * 60e3 > now).map(({ o, at }) => ({ id: 'work.' + o.id, title: `${o.name || 'Phone order'}: ${o.how === 'curbside' ? 'curbside' : 'pickup'} at ${new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}${o.how === 'curbside' && o.car ? ` (${o.car})` : ''}`,
-        body: (o.items || '').split('\n').map(l => l.trim()).filter(Boolean).join(', ').slice(0, 140) || 'Phone order', at: at - 5 * 60e3, url: '#/notes/work/' + o.id, thread: 'work', priority: true })));
-  }, { order: null }));
+  notify.setSource('work', []); // pickup-time reminders were removed in 2.17.1; clear any left over
   // Water: today's glasses for the Water widget, and optional "time for a glass?" nudges.
   state.unsubs.push(db.meta('profile').watch(p => { state.data.profile = p; widgets.update({ profile: p }); waterNotifs(); }));
   state.unsubs.push(db.col('water').watch(list => { state.data.water = list; widgets.update({ water: list }); waterNotifs(); }, { order: null }));

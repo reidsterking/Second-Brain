@@ -1,4 +1,4 @@
 {
-  "version": "2.17.0",
-  "notes": "Work, tuned for To-Go and hosting.\n\n\u2022 Start Shift asks To-Go or Host.\n\u2022 Set your hourly pay (Notes \u2192 Work \u2192 This Week \u2192 Hourly Pay) and Brain estimates what you earned: hours \u00d7 rate + tips, per shift and per week. Tips are optional.\n\u2022 Phone orders: choose Pickup or Curbside, add the car (\"silver Civic\"), the total, and whether it's paid.\n\u2022 Curbside reminders include the car, so you know who to look for."
+  "version": "2.17.1",
+  "notes": "Simpler phone orders.\n\n• Orders are back to just what you need: name, phone, total and what they ordered.\n• Removed Pickup/Curbside, car, pickup time and Paid, and the pickup reminders that went with them."
 }

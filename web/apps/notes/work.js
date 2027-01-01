@@ -1,23 +1,10 @@
 // Work (a tab in Notes): quick phone orders. Each order has the customer's name, an optional phone number and
-// pickup time, and what they ordered. Orders delete themselves 24 hours after you take them.
-// Data: work_orders { name, phone?, pickup?, items, how?: 'pickup'|'curbside', car?, total?, paid?, done?, createdAt, expiresAt }
+// total, and what they ordered. Orders delete themselves 24 hours after you take them.
+// Data: work_orders { name, phone?, items, total?, done?, createdAt, expiresAt }
+// (Older orders may also carry pickup/how/car/paid from 2.17.0; they're ignored now.)
 import { createShifts } from './shifts.js';
 export const WORK_TTL = 24 * 3600e3;
 
-/** When is it being picked up? "6:30", "6:30pm", "630", "in 20 min" -> ms, relative to when the order was taken. */
-export function pickupAt(text, taken = Date.now()) {
-  const t = (text || '').trim().toLowerCase(); if (!t) return null;
-  const rel = /^(?:in\s*)?(\d{1,3})\s*(m|min|mins|minutes?)$/.exec(t) || /^in\s*(\d{1,3})$/.exec(t);
-  if (rel) return taken + +rel[1] * 60e3;
-  const m = /^(\d{1,2})(?::?(\d{2}))?\s*(a|am|p|pm)?$/.exec(t.replace(/\s+/g, ''));
-  if (!m) return null;
-  let hh = +m[1], mm = +(m[2] || 0); if (hh > 23 || mm > 59) return null;
-  const base = new Date(taken), mk = hr => { const d = new Date(base); d.setHours(hr, mm, 0, 0); return +d; };
-  if (m[3]) { hh = hh % 12 + (m[3].startsWith('p') ? 12 : 0); let x = mk(hh); if (x < taken - 36e5) x += 864e5; return x; }
-  // No AM/PM: the next time that reads like this (e.g. "6:30" at 5 PM means 6:30 PM).
-  const opts = (hh >= 13 ? [hh] : [hh % 12, hh % 12 + 12]).flatMap(hr => [mk(hr), mk(hr) + 864e5]).filter(x => x > taken - 15 * 60e3).sort((a, b) => a - b);
-  return opts[0] || null;
-}
 const live = o => (o.createdAt || Date.now()) > Date.now() - WORK_TTL;
 
 /** Remove orders older than 24 hours. Safe to call often (boot calls it too). */
@@ -63,8 +50,7 @@ export function createWork(el, ctx, { tabs, back }) {
       const sorted = all.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const open = sorted.filter(o => !o.done), done = sorted.filter(o => o.done);
       const row = o => {
-        const sub = [time(o.createdAt || Date.now()), o.pickup ? (o.how === 'curbside' ? 'curbside ' : 'pickup ') + o.pickup : o.how === 'curbside' ? 'curbside' : null, o.how === 'curbside' && o.car ? o.car : null,
-          +o.total ? '$' + (+o.total).toFixed(2) + (o.paid ? ' paid' : ' due') : o.paid ? 'paid' : null, firstLine(o.items) || 'No items yet'].filter(Boolean).join(' · ');
+        const sub = [time(o.createdAt || Date.now()), +o.total ? '$' + (+o.total).toFixed(2) : null, firstLine(o.items) || 'No items yet'].filter(Boolean).join(' · ');
         const r = ui.row({ left: ui.glyph(o.done ? '#8e8e93' : '#ff3b30', o.done ? 'check' : 'phone'), title: o.name || 'No name', sub, chevron: true, onclick: () => ctx.go(['work', o.id]) });
         if (o.done) r.querySelector('.title').style.color = 'var(--label-2)';
         return ui.swipe(r, [
@@ -79,7 +65,7 @@ export function createWork(el, ctx, { tabs, back }) {
     onList();
   }
 
-  function newOrder() { const now = Date.now(); const id = col.addLocal({ name: '', phone: '', pickup: '', items: '', done: false, createdAt: now, expiresAt: now + WORK_TTL }); ctx.go(['work', id]); }
+  function newOrder() { const now = Date.now(); const id = col.addLocal({ name: '', phone: '', items: '', done: false, createdAt: now, expiresAt: now + WORK_TTL }); ctx.go(['work', id]); }
 
   async function open(id) {
     stopEditor?.(); onList = null;
@@ -90,16 +76,10 @@ export function createWork(el, ctx, { tabs, back }) {
       { icon: 'trash', aria: 'Delete order', onclick: async () => { if (await ui.confirmDelete('this order')) { save.cancel(); stopEditor = null; col.remove(id); back(); } } }] });
     const name = h('input.title-input', { value: o.name || '', placeholder: 'Name', autocapitalize: 'words', autocomplete: 'off', 'aria-label': 'Customer name', enterkeyhint: 'next' });
     const phone = ui.input(o.phone || '', { type: 'tel', inputmode: 'tel', placeholder: 'Optional', right: true, autocomplete: 'off' });
-    const pickup = ui.input(o.pickup || '', { placeholder: 'e.g. 6:30', right: true, autocomplete: 'off' });
-    const car = ui.input(o.car || '', { placeholder: 'e.g. silver Civic', right: true, autocomplete: 'off' });
     const total = ui.input(o.total || '', { type: 'number', inputmode: 'decimal', placeholder: '0.00', right: true });
-    let how = o.how || 'pickup', paid = !!o.paid;
-    const carRow = ui.field('Car', car);
-    const howSeg = ui.segmented([['pickup', 'Pickup'], ['curbside', 'Curbside']], how, v => { how = v; carRow.style.display = v === 'curbside' ? '' : 'none'; save(); if (v === 'curbside') setTimeout(() => car.focus(), 50); });
-    carRow.style.display = how === 'curbside' ? '' : 'none';
     const items = h('textarea.editor', { value: o.items || '', placeholder: 'What they ordered, one item per line\n\nRoyal Red Robin, medium, no onions\nSteak fries\nLemonade', 'aria-label': 'Order' });
-    const save = ui.debounce(() => col.update(id, { name: name.value.trim(), phone: phone.value.trim(), pickup: pickup.value.trim(), items: items.value, how, car: car.value.trim(), total: +total.value || null, paid }), 400);
-    [name, phone, pickup, items, car, total].forEach(x => x.addEventListener('input', save));
+    const save = ui.debounce(() => col.update(id, { name: name.value.trim(), phone: phone.value.trim(), items: items.value, total: +total.value || null }), 400);
+    [name, phone, items, total].forEach(x => x.addEventListener('input', save));
     name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); items.focus(); } });
     const stamp = h('div', { style: { color: 'var(--label-2)', fontSize: '13px', textAlign: 'center', padding: '4px' } }, `Taken at ${time(o.createdAt || Date.now())} · ${leftText(o)}`);
     // One-tap chips for the items you order most often
@@ -113,15 +93,11 @@ export function createWork(el, ctx, { tabs, back }) {
       chips.style.display = chips.children.length ? '' : 'none';
     };
     items.addEventListener('input', ui.debounce(drawChips, 400));
-    const due = h('div', { style: { color: 'var(--label-2)', fontSize: '13px', padding: '0 20px 6px' } });
-    const drawDue = () => { const at = pickupAt(pickup.value, o.createdAt || Date.now()); due.textContent = at ? `Pickup ${new Date(at).toLocaleString(undefined, { weekday: at - Date.now() > 20 * 3600e3 ? 'short' : undefined, hour: 'numeric', minute: '2-digit' })} · Brain reminds you 5 minutes before` : ''; };
-    pickup.addEventListener('input', drawDue);
-    drawChips(); drawDue();
-    const paidRow = ui.row({ title: 'Paid', right: ui.toggle(paid, v => { paid = v; save(); }) });
-    p.content.append(stamp, name, h('div', { style: { marginTop: '8px' } }, howSeg), ui.section(null, [ui.field('Phone', phone), ui.field('Pickup Time', pickup), carRow, ui.field('Total', total), paidRow]), due, chips, items);
+    drawChips();
+    p.content.append(stamp, name, ui.section(null, [ui.field('Phone', phone), ui.field('Total', total)]), chips, items);
     stopEditor = () => {
       save.flush();
-      if (!name.value.trim() && !items.value.trim() && !phone.value.trim() && !car.value.trim()) col.remove(id); // discard empty orders
+      if (!name.value.trim() && !items.value.trim() && !phone.value.trim()) col.remove(id); // discard empty orders
       else if (items.value.trim() !== (o.items || '').trim()) learn(items.value);
       stopEditor = null;
     };
