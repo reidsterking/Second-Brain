@@ -150,11 +150,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
     // Replaces every pending "brain." notification. iOS keeps 64 pending; the web app sends the soonest ones.
     private func syncNotifications(_ items: [[String: Any]]) async throws -> Int {
         let center = UNUserNotificationCenter.current()
-        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("brain.") && $0 != "brain.signing" && !$0.hasPrefix("brain.snooze.") }
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("brain.") && !$0.hasPrefix("brain.signing") && !$0.hasPrefix("brain.snooze.") }
         center.removePendingNotificationRequests(withIdentifiers: old)
         var count = 0, sawLeave = false
         defer { if !sawLeave { Locator.shared.stopWatching() } }
-        for item in items.prefix(60) {
+        // iOS keeps 64 pending: leave room for the expiry warnings.
+        let reserved = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix("brain.signing") || $0.identifier.hasPrefix("brain.snooze.") }.count
+        for item in items.prefix(max(20, 64 - reserved)) {
             guard let id = item["id"] as? String, let title = item["title"] as? String else { continue }
             let content = UNMutableNotificationContent()
             content.title = title
@@ -225,16 +227,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         }
     }
 
-    // Free Apple accounts sign the app for 7 days: remind the day before it stops opening.
+    // Free Apple accounts sign the app for 7 days: warn with a growing schedule (see Expiry.swift).
     private func scheduleSigningReminder() {
         guard let exp = provisioningExpiry() else { return }
-        let when = exp.addingTimeInterval(-26 * 3600)
-        guard when > Date() else { return }
-        let c = UNMutableNotificationContent()
-        c.title = "Brain needs a reinstall soon"
-        c.body = "Plug your iPhone into your Mac tomorrow so the app keeps opening. Your data is safe."
-        let t = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: when), repeats: false)
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "brain.signing", content: c, trigger: t))
+        Task { await scheduleExpiryAlerts(expiry: exp) }
     }
 
     private func provisioningExpiry() -> Date? {

@@ -1,4 +1,4 @@
 {
-  "version": "2.14.2",
-  "notes": "Smoother tabs: the highlight in tab switchers (like Today / Upcoming / All in Reminders) now sits exactly under the tab you picked. You can also slide it with your finger, and it snaps into place, or just tap like before."
+  "version": "2.14.3",
+  "notes": "Brain now warns you before the iPhone app expires: a day ahead, then 12, 6, 4 and 2 hours before, and every 15 minutes in the last hour. If it runs out at night, you'll get several reminders to update it by 6 PM. Settings \u2192 About shows the exact time it expires."
 }

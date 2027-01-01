@@ -236,11 +236,12 @@ export async function mount(el, ctx) {
     ]));
     const caps = await native.capabilities();
     if (caps.shell) {
-      const left = caps.signingExpiry ? Math.ceil((caps.signingExpiry - Date.now()) / 864e5) : null;
+      const ms = caps.signingExpiry ? caps.signingExpiry - Date.now() : null, left = ms != null ? Math.ceil(ms / 864e5) : null;
+      const leftText = ms == null ? '' : ms <= 0 ? 'Expired' : ms < 864e5 ? `${Math.max(1, Math.round(ms / 36e5))} hour${Math.round(ms / 36e5) === 1 ? '' : 's'} left` : `${left} days left · ${new Date(caps.signingExpiry).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
       p.content.append(ui.section('iPhone App', [
         ui.row({ title: 'App Version', detail: caps.shell }),
-        left != null ? ui.row({ title: 'App Signature', detail: left > 0 ? `${left} day${left === 1 ? '' : 's'} left` : 'Expired', tint: left <= 2 }) : null].filter(Boolean),
-        left != null ? 'With a free Apple developer account the iPhone app must be re-signed every 7 days. Ask Claude to “re-sign Brain” with your iPhone near your Mac.' : null));
+        left != null ? ui.row({ title: 'App Signature', detail: leftText, tint: left <= 2 }) : null].filter(Boolean),
+        left != null ? 'With a free Apple developer account the iPhone app must be re-signed every 7 days. Brain warns you a day ahead, then more often as it gets close (by 6 PM if it runs out at night). Ask Claude to “re-sign Brain” with your iPhone plugged into your Mac.' : null));
     }
     p.content.append( ui.section(null, [ui.row({ title: 'Reload App', tint: true, onclick: () => location.reload() })]));
   }
