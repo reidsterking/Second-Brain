@@ -2,7 +2,9 @@
 // Data: habits { name, color, log: { 'YYYY-MM-DD': true }, archived, cue?, remind?: [{ hour, minute, weekday? }],
 //               auto?: { metric: 'steps'|'exerciseMin'|'activeEnergy', goal } }  (auto: checked off from Apple Health)
 //               perWeek?: 1-6 (null = every day), rest?: { 'YYYY-MM-DD': true } (rest days never break a streak)
-const COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#a2845e', '#ff6482'];
+const COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#a2845e', '#5ac8fa'];
+// Pink was retired in 2.19.2: habits saved with it show in green
+const unpink = c => (c === '#ff6482' ? '#34c759' : c);
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 import { weekStart, weekCount } from '/core/progress.js';
 
@@ -33,12 +35,12 @@ export function mount(el, ctx) {
     const today = ui.dayKey();
     const done = all.filter(x => x.log?.[today] || (x.perWeek && weekCount(x, weekStart(new Date())) >= x.perWeek)).length;
     host.append(h('div.stat-grid', [
-      h('div.stat', [h('div.k', { style: { '--dot': '#ff6482' } }, [h('i'), 'Today']), h('div.v.num', [String(done), h('small', ` of ${all.length}`)])]),
+      h('div.stat', [h('div.k', { style: { '--dot': '#34c759' } }, [h('i'), 'Today']), h('div.v.num', [String(done), h('small', ` of ${all.length}`)])]),
       h('div.stat', [h('div.k', { style: { '--dot': 'var(--orange)' } }, [h('i'), 'Best Streak']), h('div.v.num', (b => [String(b), h('small', b === 1 ? ' day' : ' days')])(Math.max(0, ...all.map(streak))))])]));
     if (!all.length) { host.append(ui.empty('No habits yet', 'Add something you want to do every day, and Brain can remind you.', 'check')); return; }
     const days = [...Array(7)].map((_, i) => ui.addDays(new Date(), i - 6));
     all.forEach((hb, i) => {
-      const col = hb.color || COLORS[i % COLORS.length];
+      const col = unpink(hb.color) || COLORS[i % COLORS.length];
       const on = !!hb.log?.[today], s = streak(hb);
       const big = h('button', { 'aria-label': (on ? 'Undo ' : 'Complete ') + hb.name, 'aria-pressed': String(on),
         style: { width: '52px', height: '52px', borderRadius: '26px', flex: 'none', display: 'grid', placeItems: 'center', color: '#fff', transition: 'transform .2s var(--ease), background .2s',
@@ -76,7 +78,7 @@ export function mount(el, ctx) {
   function edit(hb = {}) {
     const name = ui.input(hb.name, { placeholder: 'e.g. Read 10 pages' });
     const cue = ui.input(hb.cue, { placeholder: 'Reminder message (optional)' });
-    let color = hb.color || COLORS[all.length % COLORS.length];
+    let color = unpink(hb.color) || COLORS[all.length % COLORS.length];
     let times = (hb.remind || []).map(r => ({ ...r }));
     const sw = h('div', { style: { display: 'flex', gap: '10px', padding: '12px 16px', flexWrap: 'wrap' } });
     const draw = () => { sw.innerHTML = ''; COLORS.forEach(c => sw.append(h('button', { 'aria-label': 'Color', onclick: () => { color = c; draw(); }, style: { width: '36px', height: '36px', borderRadius: '18px', background: c, outline: c === color ? '3px solid var(--label-2)' : 'none', outlineOffset: '2px' } }))); };

@@ -27,7 +27,7 @@ export async function mount(el, ctx) {
       ui.section(null, [
         ui.row({ left: ui.glyph('#ff3b30', 'bell'), title: 'Notifications', chevron: true, onclick: () => ctx.go('notifications') }),
         ui.row({ left: ui.glyph('#00a5a8', 'sparkle'), title: 'Apple Intelligence', chevron: true, onclick: () => ctx.go('intelligence') }),
-        ui.row({ left: ui.glyph('#ff2d55', 'heart'), title: 'Health', chevron: true, onclick: () => ctx.go('health') }),
+        ui.row({ left: ui.glyph('#ff3b30', 'heart'), title: 'Health', chevron: true, onclick: () => ctx.go('health') }),
         ui.row({ left: ui.glyph('#34c759', 'lock'), title: 'Face ID & Privacy', chevron: true, onclick: () => ctx.go('privacy') }),
       ]),
       ui.section(null, [

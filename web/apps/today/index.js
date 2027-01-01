@@ -50,7 +50,7 @@ export async function mount(el, ctx) {
     slots.rings.innerHTML = '';
     slots.rings.append(h('div.section', h('div.card', { style: { padding: '18px 10px 16px' } }, h('div.tg-rings', [
       ring('todo', doneT / Math.max(1, doneT + openT), '#0a84ff', '#64d2ff', `${doneT}/${doneT + openT}`, 'To Do'),
-      ring('habits', hs.length ? doneH / hs.length : 0, '#ff4f7b', '#ffa8bd', `${doneH}/${hs.length}`, 'Habits'),
+      ring('habits', hs.length ? doneH / hs.length : 0, '#30d158', '#a6f2b8', `${doneH}/${hs.length}`, 'Habits'),
       ring('cal', cal / target, '#14b8a6', '#7ef0dc', cal >= 1000 ? (cal / 1000).toFixed(1) + 'k' : String(cal), 'Calories')]))));
   }
 
@@ -77,7 +77,7 @@ export async function mount(el, ctx) {
     slots.habits.append(h('div.tg-habits', { style: { marginBottom: '26px' } }, [
       h('div.section-title', { style: { padding: '0 20px 10px' } }, 'Habits'),
       h('div.chips', hs.filter(hb => !hb.rest?.[today]).map(hb => { const on = habitDoneToday(hb, today);
-        return h('button.chip' + (on ? '.on' : ''), { style: { '--tint': '#ff6482' }, 'aria-pressed': String(on), onclick: () => { ui.haptic(on ? 'light' : 'success'); db.col('habits').update(hb.id, { ['log.' + today]: !on }); } },
+        return h('button.chip' + (on ? '.on' : ''), { style: { '--tint': '#34c759' }, 'aria-pressed': String(on), onclick: () => { ui.haptic(on ? 'light' : 'success'); db.col('habits').update(hb.id, { ['log.' + today]: !on }); } },
           [on ? h('span', { html: ui.icons.check, style: { display: 'inline-flex', width: '16px', height: '16px' } }) : null, hb.name]); }))]));
   }, { order: 'createdAt', dir: 'asc' }));
 
@@ -155,7 +155,7 @@ export async function mount(el, ctx) {
     for (const x of people) {
       if (!x.birthday) continue;
       const nb = nextBirthday(x.birthday, now), b = nb.date, n = nb.days;
-      if (n <= 2) rows.push(ui.row({ left: ui.glyph('#ff2d55', 'gift'), title: `${x.name}’s birthday`, detail: nb.turns ? `Turns ${nb.turns}` : null, sub: n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : b.toLocaleDateString(undefined, { weekday: 'long' }), chevron: true, onclick: () => open('#/people/' + x.id) }));
+      if (n <= 2) rows.push(ui.row({ left: ui.glyph('#ff3b30', 'gift'), title: `${x.name}’s birthday`, detail: nb.turns ? `Turns ${nb.turns}` : null, sub: n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : b.toLocaleDateString(undefined, { weekday: 'long' }), chevron: true, onclick: () => open('#/people/' + x.id) }));
     }
     for (const b of bills) { const d = nextDue(b); if (!d) continue; const n = daysUntil(d); if (n <= 2) rows.push(ui.row({ left: ui.glyph('#636366', 'repeat'), title: b.name, sub: n < 0 ? 'Overdue' : n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : 'Due ' + d.toLocaleDateString(undefined, { weekday: 'long' }), detail: (+b.amount || 0).toLocaleString(undefined, { style: 'currency', currency: 'USD' }), chevron: true, onclick: () => open('#/money') })); }
     if (rows.length) slots.soon.append(ui.section('Coming Up', rows, null, { big: true }));

@@ -104,7 +104,7 @@ function brief() {
     if (next) items.push(['var(--red)', `${next.title} · ${ui.timeStr(next.start)}`]);
     if (tasks.length) items.push(['#64d2ff', tasks.length === 1 ? `1 task: ${tasks[0].title}` : `${tasks.length} tasks · first: ${tasks[0].title}`]);
     else items.push(['#64d2ff', 'No tasks due today']);
-    if (hab && hab.total) items.push(['#ff6482', hab.done === hab.total ? 'All habits done' : `${hab.done} of ${hab.total} habits done`]);
+    if (hab && hab.total) items.push(['#34c759', hab.done === hab.total ? 'All habits done' : `${hab.done} of ${hab.total} habits done`]);
     el.innerHTML = '';
     el.append(h('div.brief', [
       h('div', [h('div.w-eyebrow', d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })),

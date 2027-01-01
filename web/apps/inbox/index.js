@@ -9,7 +9,7 @@ const DEST = {
   journal: { label: 'Journal', color: '#2c2c2e', icon: 'journal' },
   food: { label: 'Food', color: '#30b0c7', icon: 'food' },
   money: { label: 'Money', color: '#34c759', icon: 'money' },
-  watchlist: { label: 'Watchlist', color: '#ff2d55', icon: 'watchlist' },
+  watchlist: { label: 'Watchlist', color: '#ff3b30', icon: 'watchlist' },
   person: { label: 'People', color: '#ff9500', icon: 'people' },
 };
 

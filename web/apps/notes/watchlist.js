@@ -2,7 +2,7 @@
 // Data: watchlist { title, kind: 'movie'|'show'|'book'|'podcast', status: 'want'|'doing'|'done', rating?: 1-5, note?, who?, doneAt?, art?, year?, by? }
 // Covers and titles come from free lookups (Wikipedia, TVmaze, iTunes Search): no account, no key.
 const SEARCH = { movie: 'media=movie&entity=movie', show: 'media=tvShow&entity=tvSeason', book: 'media=ebook&entity=ebook', podcast: 'media=podcast&entity=podcast' };
-const KINDS = [['movie', 'Movie', '#ff2d55'], ['show', 'Show', '#007aff'], ['book', 'Book', '#ff9500'], ['podcast', 'Podcast', '#00a5a8']];
+const KINDS = [['movie', 'Movie', '#ff3b30'], ['show', 'Show', '#007aff'], ['book', 'Book', '#ff9500'], ['podcast', 'Podcast', '#00a5a8']];
 const STATUS = [['want', 'Up Next'], ['doing', 'In Progress'], ['done', 'Finished']];
 const DOING = { movie: 'Watching', show: 'Watching', book: 'Reading', podcast: 'Listening' };
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" fill="currentColor"/></svg>';

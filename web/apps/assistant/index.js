@@ -179,7 +179,7 @@ export async function mount(el, ctx) {
   async function makeHabit(name, times) {
     const hs = db.col('habits'), list = await hs.list({ order: null }).catch(() => []);
     const dup = list.find(x => !x.archived && x.name.toLowerCase() === name.toLowerCase());
-    const colors = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#a2845e', '#ff6482'];
+    const colors = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#a2845e', '#5ac8fa'];
     if (dup) { hs.update(dup.id, { remind: times }); }
     else hs.addLocal({ name, color: colors[list.length % colors.length], cue: '', remind: times, log: {}, archived: false });
     if (times.length) { try { const st = await native.notifications.status(); if (!st?.authorized) await native.notifications.request(); } catch {} }

@@ -2,7 +2,7 @@
 // Data: people { name, relation, birthday?: 'MM-DD' | 'YYYY-MM-DD', notes, facts: [{ text, at }], lastContact?: ms, every?: days,
 //                phone?, email?, contactId?, gifts?: [{ text, at, given? }] }
 // Not a copy of Contacts: it's what Contacts can't do. Import from Contacts, then call or text in one tap.
-const COLORS = ['#a2845e', '#ff2d55', '#ff9500', '#30b0c7', '#34c759', '#00a5a8', '#007aff', '#a2845e'];
+const COLORS = ['#a2845e', '#ff3b30', '#ff9500', '#30b0c7', '#34c759', '#00a5a8', '#007aff', '#a2845e'];
 const EVERY = [[0, 'Never'], [7, 'Every Week'], [14, 'Every 2 Weeks'], [30, 'Every Month'], [90, 'Every 3 Months']];
 
 import { bdayIn } from '/core/progress.js';
@@ -95,7 +95,7 @@ export function mount(el, ctx) {
     const meet = seeing.filter(o => o.x.id === x.id);
     if (meet.length) p.content.append(ui.section('Seeing Soon', meet.map(({ e }) => ui.row({ left: ui.glyph('#ff3b30', 'calendar'), title: e.title, sub: `${ui.relDay(ui.dayKey(new Date(e.start)))}${e.allDay ? '' : ' at ' + ui.timeStr(e.start)}` })), 'Glance at the things to remember below before you go.'));
     const info = [];
-    if (nb) info.push(ui.row({ left: ui.glyph('#ff2d55', 'heart'), title: 'Birthday', detail: `${nb.date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${nb.turns ? ` · turns ${nb.turns}` : ''}`, sub: nb.days ? `In ${nb.days} day${nb.days === 1 ? '' : 's'}` : 'Today!' }));
+    if (nb) info.push(ui.row({ left: ui.glyph('#ff3b30', 'heart'), title: 'Birthday', detail: `${nb.date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${nb.turns ? ` · turns ${nb.turns}` : ''}`, sub: nb.days ? `In ${nb.days} day${nb.days === 1 ? '' : 's'}` : 'Today!' }));
     info.push(ui.row({ left: ui.glyph('#ff9500', 'clock'), title: 'Last Talked', detail: x.lastContact ? ui.ago(x.lastContact) : 'Not yet' }));
     info.push(ui.row({ left: ui.glyph('#ff9500', 'bell'), title: 'Keep in Touch', detail: (EVERY.find(e => e[0] === (x.every || 0)) || EVERY[0])[1], chevron: true, onclick: () => edit(x) }));
     p.content.append(ui.section(null, info));
@@ -107,7 +107,7 @@ export function mount(el, ctx) {
     }) : [ui.row({ title: 'Nothing yet', sub: 'Kids’ names, favorite foods, what they’re going through. Add it here so you remember next time.', clamp: false })], null, { action: { label: 'Add', onclick: () => addFact(x) } }));
     const gifts = (x.gifts || []).slice().sort((a, b) => (a.given ? 1 : 0) - (b.given ? 1 : 0) || b.at - a.at);
     p.content.append(ui.section('Gift Ideas', gifts.length ? gifts.map(g => {
-      const r = ui.row({ left: ui.glyph(g.given ? '#8e8e93' : '#ff2d55', 'gift'), title: g.text, sub: g.given ? `Given ${new Date(g.given).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}` : null, clamp: false });
+      const r = ui.row({ left: ui.glyph(g.given ? '#8e8e93' : '#ff3b30', 'gift'), title: g.text, sub: g.given ? `Given ${new Date(g.given).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}` : null, clamp: false });
       ui.swipe(r, [
         ...(g.given ? [] : [{ label: 'Given', color: 'var(--green)', onclick: () => people.update(x.id, { gifts: x.gifts.map(y => y === g ? { ...y, given: Date.now() } : y) }) }]),
         { label: 'Delete', color: 'var(--red)', onclick: () => { const before = x.gifts; people.update(x.id, { gifts: before.filter(y => y !== g) }); ui.toast('Deleted', { action: 'Undo', onAction: () => people.update(x.id, { gifts: before }) }); } }]);
