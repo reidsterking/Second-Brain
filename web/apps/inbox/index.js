@@ -100,7 +100,7 @@ export function mount(el, ctx) {
     } else if (to === 'watchlist') {
       const kind = /\b(book|read)\b/i.test(text) ? 'book' : /\bpodcast\b/i.test(text) ? 'podcast' : /\b(show|series)\b/i.test(text) ? 'show' : 'movie';
       db.col('watchlist').addLocal({ title: cap(text.replace(/^(watch|read|listen to)\s+/i, '').replace(/\b(the )?(movie|show|series|book|podcast)\b/i, '').trim() || text), kind, status: 'want' });
-      done('Added to Watchlist', '#/watchlist');
+      done('Added to Watchlist', '#/notes/watchlist');
     } else if (to === 'person') { sessionStorage.setItem('people.capture', text); done('Pick who it’s about'); location.hash = '#/people'; }
   }
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);

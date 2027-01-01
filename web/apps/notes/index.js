@@ -1,21 +1,29 @@
 // Notes: list + full-screen editor that autosaves. Data: notes { title, body, pinned }
+// Tabs: Notes, Work (phone orders that delete themselves after 24 hours) and Watchlist.
+import { mountWatchlist } from './watchlist.js';
+import { createWork } from './work.js';
 // Checklists are lines starting with ☐ / ☑ (tap the box to tick it). #tags in the text group notes.
 const BOX = '☐ ', TICK = '☑ ';
 const tagsOf = s => [...new Set(((s || '').match(/(^|\s)#([A-Za-z][\w-]*)/g) || []).map(t => t.trim().slice(1).toLowerCase()))];
 export function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
   const notes = db.col('notes');
-  let all = [], q = '', tag = '', current = null, stopEditor = null;
-  const unsub = notes.watch(list => { all = list; if (!current) renderList(); }, { order: 'updatedAt' });
+  let all = [], q = '', tag = '', current = null, stopEditor = null, stopWatch = null;
+  let tab = ['work', 'watchlist'].includes(ctx.path?.[0]) ? ctx.path[0] : localStorage.getItem('notes.tab') || 'notes';
+  const tabs = () => ui.segmented([['notes', 'Notes'], ['work', 'Work'], ['watchlist', 'Watchlist']], tab, v => { tab = v; localStorage.setItem('notes.tab', v); renderList(); });
+  const work = createWork(el, ctx, { tabs, back: () => ctx.go('work') });
+  const unsub = notes.watch(list => { all = list; if (!current && tab === 'notes' && !stopWatch) renderList(); }, { order: 'updatedAt' });
 
   function renderList() {
-    stopEditor?.(); current = null;
+    stopEditor?.(); current = null; stopWatch?.(); stopWatch = null; work.stop();
+    if (tab === 'work') return work.list();
+    if (tab === 'watchlist') { stopWatch = mountWatchlist(el, ctx, tabs()); return; }
     const p = ui.page(el, { title: 'Notes', actions: [{ icon: 'plus', aria: 'New note', onclick: newNote }] });
     const search = h('input', { placeholder: 'Search', value: q, type: 'search' });
     search.oninput = () => { q = search.value; draw(); };
     const host = h('div');
     const tagHost = h('div');
-    p.content.append(h('label.search', [h('span', { html: ui.icons.search }), search]), tagHost, host);
+    p.content.append(tabs(), h('label.search', [h('span', { html: ui.icons.search }), search]), tagHost, host);
     const tags = [...new Set(all.flatMap(n => tagsOf(n.title + ' ' + n.body)))].sort();
     if (tag && !tags.includes(tag)) tag = '';
     if (tags.length) tagHost.append(h('div', { style: { margin: '0 0 6px' } }, ui.chips([['', 'All Notes'], ...tags.map(t => [t, '#' + t])], tag, v => { tag = v; draw(); })));
@@ -37,7 +45,7 @@ export function mount(el, ctx) {
   function newNote() { const id = notes.addLocal({ title: '', body: '', pinned: false }); ctx.go(id); }
 
   async function openNote(id) {
-    stopEditor?.();
+    stopEditor?.(); stopWatch?.(); stopWatch = null; work.stop();
     const n = all.find(x => x.id === id) || await notes.get(id);
     if (!n) { ctx.go(); return; }
     current = n;
@@ -88,7 +96,11 @@ export function mount(el, ctx) {
     };
     if (!n.title && !n.body) setTimeout(() => body.focus(), 350);
   }
-  function route(path) { path[0] ? openNote(path[0]) : renderList(); }
+  function route(path) {
+    if (path[0] === 'work' && path[1]) { stopEditor?.(); stopWatch?.(); stopWatch = null; current = null; return work.open(path[1]); }
+    if (path[0] === 'work' || path[0] === 'watchlist') { tab = path[0]; localStorage.setItem('notes.tab', tab); return renderList(); }
+    path[0] ? openNote(path[0]) : renderList();
+  }
   route(ctx.path);
-  return { route, unmount: () => { stopEditor?.(); unsub(); } };
+  return { route, unmount: () => { stopEditor?.(); stopWatch?.(); work.unmount(); unsub(); } };
 }

@@ -1,4 +1,4 @@
-// Watchlist: movies, shows, books and podcasts to get to, in progress, and finished (with a rating).
+// Watchlist (a tab in Notes): movies, shows, books and podcasts to get to, in progress, and finished (with a rating).
 // Data: watchlist { title, kind: 'movie'|'show'|'book'|'podcast', status: 'want'|'doing'|'done', rating?: 1-5, note?, who?, doneAt?, art?, year?, by? }
 // Covers and titles come from free lookups (Wikipedia, TVmaze, iTunes Search): no account, no key.
 const SEARCH = { movie: 'media=movie&entity=movie', show: 'media=tvShow&entity=tvSeason', book: 'media=ebook&entity=ebook', podcast: 'media=podcast&entity=podcast' };
@@ -7,7 +7,7 @@ const STATUS = [['want', 'Up Next'], ['doing', 'In Progress'], ['done', 'Finishe
 const DOING = { movie: 'Watching', show: 'Watching', book: 'Reading', podcast: 'Listening' };
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" fill="currentColor"/></svg>';
 
-export function mount(el, ctx) {
+export function mountWatchlist(el, ctx, top) {
   const { ui, db, native } = ctx; const { h } = ui;
   const wl = db.col('watchlist');
   // Movies: Wikipedia. Shows: TVmaze. Books and podcasts: Apple's iTunes Search. All free, no account or key.
@@ -27,10 +27,10 @@ export function mount(el, ctx) {
   }
   let all = [], status = 'want', kind = 'all';
   const kd = k => KINDS.find(x => x[0] === k) || KINDS[0];
-  const p = ui.page(el, { title: 'Watchlist', actions: [{ icon: 'plus', aria: 'Add', onclick: () => edit() }] });
+  const p = ui.page(el, { title: 'Notes', actions: [{ icon: 'plus', aria: 'Add', onclick: () => edit() }] });
   const seg = h('div', { style: { margin: '0 16px 10px' } }, ui.segmented(STATUS, status, v => { status = v; ui.haptic('selection'); render(); }));
   const chipHost = h('div'), host = h('div');
-  p.content.append(seg, chipHost, host);
+  p.content.append(top, seg, chipHost, host);
   const unsub = wl.watch(list => { all = list; render(); }, { order: 'createdAt' });
 
   const stars = (n, size = 14) => h('span', { 'aria-label': `${n} of 5 stars`, style: { display: 'inline-flex', gap: '1px', color: 'var(--orange)' } }, [1, 2, 3, 4, 5].map(i => h('span', { html: STAR, style: { width: size + 'px', height: size + 'px', opacity: i <= n ? '1' : '.2', display: 'inline-flex' } })));
@@ -111,5 +111,5 @@ export function mount(el, ctx) {
     else if (!w.art) runSearch();
   }
 
-  return { unmount: unsub };
+  return unsub;
 }

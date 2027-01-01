@@ -1,4 +1,4 @@
 {
-  "version": "2.14.3",
-  "notes": "Brain now warns you before the iPhone app expires: a day ahead, then 12, 6, 4 and 2 hours before, and every 15 minutes in the last hour. If it runs out at night, you'll get several reminders to update it by 6 PM. Settings \u2192 About shows the exact time it expires."
+  "version": "2.15.0",
+  "notes": "Notes now has three tabs: Notes, Work and Watchlist.\n\n\u2022 Watchlist moved into Notes. Everything on it is still there.\n\u2022 Work is for phone orders. Tap + and type the customer's name, then what they ordered, one item per line. Phone number and pickup time are optional; with a number, a call button appears.\n\u2022 Swipe an order to mark it done.\n\u2022 Work orders delete themselves 24 hours after you take them, and Claude's check-ins can't see them."
 }

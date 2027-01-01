@@ -11,6 +11,7 @@ import { h, icons } from './ui.js';
 import * as native from './native.js';
 import * as notify from './notify.js';
 import * as widgets from './widgets.js';
+import { purgeWork } from '/apps/notes/work.js';
 import { usualLeave, clock, EARLY } from '/apps/tasks/leave.js';
 import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus, recordUpdate } from './updater.js';
 
@@ -161,7 +162,7 @@ async function openAsk(prefill = '') {
     ['journal', j => [ui.relDay(j.id), j.body], j => `#/journal/${j.id}`],
     ['habits', x => [x.name], () => '#/habits'],
     ['people', p => [p.name, [p.notes, p.relation].filter(Boolean).join(' ')], p => `#/people/${p.id}`],
-    ['watchlist', w => [w.title, [w.kind, w.by, w.who].filter(Boolean).join(' · ')], () => '#/watchlist'],
+    ['watchlist', w => [w.title, [w.kind, w.by, w.who].filter(Boolean).join(' · ')], () => '#/notes/watchlist'],
     ['money', m => [m.note, `${fmtMoney(+m.amount || 0)} · ${ui.relDay(m.day)}`], () => '#/money'],
     ['bills', b => [b.name, `${fmtMoney(+b.amount || 0)} · ${b.every === 'year' ? 'yearly' : 'monthly'}`], () => '#/money', 'money'],
     ['food', f => [f.name, `${f.cal || 0} cal · ${ui.relDay(f.day)}`], () => '#/food'],
@@ -268,6 +269,7 @@ function startWatchers() {
   // Widgets (Brain app 2.3+): spending for the Safe to Spend widget, and taps or shares made while Brain was closed.
   widgets.enabled().then(on => { if (on) state.unsubs.push(db.col('money').watch(list => widgets.update({ money: list }), { order: null })); });
   widgets.drain();
+  purgeWork(db); // phone orders in Notes → Work delete themselves after 24 hours
   // Water: today's glasses for the Water widget, and optional "time for a glass?" nudges.
   state.unsubs.push(db.meta('profile').watch(p => { state.data.profile = p; widgets.update({ profile: p }); waterNotifs(); }));
   state.unsubs.push(db.col('water').watch(list => { state.data.water = list; widgets.update({ water: list }); waterNotifs(); }, { order: null }));
@@ -419,7 +421,7 @@ let lastDay = ui.dayKey();
 function checkNewDay() {
   const d = ui.dayKey(); if (d === lastDay) return;
   lastDay = d;
-  habitNotifs(); morning(); journalNudge(); paydayNotifs(); waterNotifs(); dontForgetNotifs(); widgets.update(); state.renderBrief?.();
+  purgeWork(db); habitNotifs(); morning(); journalNudge(); paydayNotifs(); waterNotifs(); dontForgetNotifs(); widgets.update(); state.renderBrief?.();
   window.dispatchEvent(new Event('brain:newday'));
   if (state.current && !document.querySelector('.sheet')) remount();
 }
@@ -492,6 +494,9 @@ const EASE = 'cubic-bezier(.32,.72,0,1)';
 async function route() {
   if (!state.board) return;
   const { id, path } = parseHash();
+  // Apps that were folded into others keep their old links working.
+  const moved = { watchlist: '#/notes/watchlist', dontforget: '#/tasks/leave' };
+  if (moved[id]) { location.replace(moved[id] + (path.length ? '/' + path.join('/') : '')); return; }
   const cur = state.current;
   if (cur && cur.id === id) {
     const dir = cur.swiping ? 'swipe' : path.length > cur.path.length ? 'push' : path.length < cur.path.length ? 'pop' : (path.join('/') !== cur.path.join('/') ? 'push' : null);
