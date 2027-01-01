@@ -3,6 +3,8 @@
 // Data: work_orders { name, phone?, items, total?, done?, createdAt, expiresAt }
 // (Older orders may also carry pickup/how/car/paid from 2.17.0; they're ignored now.)
 import { createShifts } from './shifts.js';
+import { analyze, suggest, ASKS, MENU, norm } from './menu.js';
+import * as ai from '/core/ai.js';
 export const WORK_TTL = 24 * 3600e3;
 
 const live = o => (o.createdAt || Date.now()) > Date.now() - WORK_TTL;
@@ -50,7 +52,8 @@ export function createWork(el, ctx, { tabs, back }) {
       const sorted = all.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const open = sorted.filter(o => !o.done), done = sorted.filter(o => o.done);
       const row = o => {
-        const sub = [time(o.createdAt || Date.now()), +o.total ? '$' + (+o.total).toFixed(2) : null, firstLine(o.items) || 'No items yet'].filter(Boolean).join(' · ');
+        const need = o.done ? 0 : analyze(o.items).reduce((n, e) => n + e.missing.length, 0);
+        const sub = [time(o.createdAt || Date.now()), need ? `${need} to ask` : null, +o.total ? '$' + (+o.total).toFixed(2) : null, firstLine(o.items) || 'No items yet'].filter(Boolean).join(' · ');
         const r = ui.row({ left: ui.glyph(o.done ? '#8e8e93' : '#ff3b30', o.done ? 'check' : 'phone'), title: o.name || 'No name', sub, chevron: true, onclick: () => ctx.go(['work', o.id]) });
         if (o.done) r.querySelector('.title').style.color = 'var(--label-2)';
         return ui.swipe(r, [
@@ -94,14 +97,73 @@ export function createWork(el, ctx, { tabs, back }) {
     };
     items.addEventListener('input', ui.debounce(drawChips, 400));
     drawChips();
-    p.content.append(stamp, name, ui.section(null, [ui.field('Phone', phone), ui.field('Total', total)]), chips, items);
+    const helper = orderHelper(items, () => { save(); drawChips(); });
+    p.content.append(stamp, name, ui.section(null, [ui.field('Phone', phone), ui.field('Total', total)]), chips, helper.el, items);
     stopEditor = () => {
+      helper.stop();
       save.flush();
       if (!name.value.trim() && !items.value.trim() && !phone.value.trim()) col.remove(id); // discard empty orders
       else if (items.value.trim() !== (o.items || '').trim()) learn(items.value);
       stopEditor = null;
     };
     if (!o.name && !o.items) setTimeout(() => name.focus(), 350);
+  }
+
+  // Watches the order as you type: finishes menu item names, and asks what each item still needs
+  // (pink or no pink, which side, dressing, wing flavor, pizza size...). Tap an answer to add it to that line.
+  // Lines it can't place get a guess from Apple Intelligence on the phone, when it's on.
+  function orderHelper(ta, changed) {
+    const box = h('div.wk-help', { 'aria-live': 'polite' });
+    let aiOn = false, aiGuess = null, aiFor = '', aiTimer = 0, alive = true;
+    ai.status().then(s => { aiOn = s === 'available'; }).catch(() => {});
+    const lines = () => ta.value.split('\n');
+    const caretLine = () => ta.value.slice(0, ta.selectionStart).split('\n').length - 1;
+    const setLine = (i, v, caretEnd) => {
+      const L = lines(); L[i] = v; ta.value = L.join('\n');
+      if (caretEnd) { const pos = L.slice(0, i + 1).join('\n').length; ta.setSelectionRange(pos, pos); }
+      ui.haptic('selection'); changed(); draw();
+    };
+    const chip = (label, onclick, tone) => h('button.chip' + (tone ? '.' + tone : ''), { onmousedown: e => e.preventDefault(), onclick }, label);
+    function draw() {
+      if (!alive) return;
+      box.innerHTML = '';
+      const entries = analyze(ta.value), ci = caretLine(), cur = (lines()[ci] || '').trim();
+      const here = entries.find(e => e.i === ci);
+      // 1. Finish the item name you're typing
+      const typing = cur.split(',')[0];
+      if (cur && !here && document.activeElement === ta) {
+        const sugg = suggest(typing);
+        if (sugg.length) box.append(h('div.wk-q', [h('span', 'Did you mean'), h('div.wk-opts', sugg.map(it =>
+          chip(it.name, () => setLine(ci, it.name + (cur.includes(',') ? cur.slice(cur.indexOf(',')) : ''), true))))]));
+        else if (aiGuess && aiFor === norm(cur)) box.append(h('div.wk-q', [h('span', 'Apple Intelligence thinks'), h('div.wk-opts', [chip(aiGuess, () => setLine(ci, aiGuess + ', ' + cur, true))])]));
+        else if (aiOn && norm(cur).length >= 4) { clearTimeout(aiTimer); aiTimer = setTimeout(() => guess(cur), 700); }
+      }
+      // 2. What each item still needs (the one you're on first)
+      const open = entries.filter(e => e.missing.length).sort((a, b) => (b.i === ci) - (a.i === ci) || a.i - b.i);
+      open.slice(0, 3).forEach(e => {
+        const k = e.missing[0], A = ASKS[k];
+        box.append(h('div.wk-q', [h('span', [h('b', e.item.name), ' · ' + A.q + (e.missing.length > 1 ? `  (+${e.missing.length - 1} more)` : '')]),
+          h('div.wk-opts', A.opts.map(([label]) => chip(label, () => setLine(e.i, lines()[e.i].replace(/\s+$/, '') + ', ' + label))))]));
+      });
+      if (open.length > 3) box.append(h('div.wk-more', `${open.length - 3} more items still need answers`));
+      if (!open.length && entries.length) box.append(h('div.wk-ok', `${entries.length} item${entries.length > 1 ? 's' : ''} · nothing left to ask`));
+      box.style.display = box.children.length ? '' : 'none';
+    }
+    async function guess(text) {
+      if (!alive || norm(text) === aiFor) return;
+      aiFor = norm(text); aiGuess = null;
+      try {
+        const names = MENU.map(m => m.name).join('; ');
+        const r = await ai.json(`Menu: ${names}\nOrder line: "${text}"`, { instructions: 'A restaurant worker typed one line of a phone order. Pick the single menu item it most likely means, using the exact menu name. If none fits, use "".', example: { item: 'Royal Red Robin' } });
+        const hit = MENU.find(m => m.name.toLowerCase() === String(r?.item || '').toLowerCase());
+        if (hit && aiFor === norm(text)) { aiGuess = hit.name; draw(); }
+      } catch {}
+    }
+    const onMove = () => requestAnimationFrame(draw);
+    ta.addEventListener('input', draw);
+    ['keyup', 'click', 'focus', 'blur'].forEach(ev => ta.addEventListener(ev, onMove));
+    draw();
+    return { el: box, stop: () => { alive = false; clearTimeout(aiTimer); } };
   }
 
   return { list, open, stop: () => { stopEditor?.(); onList = null; }, unmount: () => { stopEditor?.(); unsub(); shifts.unmount(); } };

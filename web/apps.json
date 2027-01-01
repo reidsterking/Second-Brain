@@ -35,7 +35,8 @@
     {
       "id": "notes",
       "name": "Notes",
-      "color": "#ffcc00"
+      "color": "#ffcc00",
+      "css": true
     },
     {
       "id": "habits",
