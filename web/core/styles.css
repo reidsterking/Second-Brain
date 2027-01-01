@@ -295,10 +295,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* Toasts grow out of the Dynamic Island */
 .island { position: absolute; left: 50%; top: max(12px, calc(var(--safe-t) + 4px)); z-index: 300; transform: translateX(-50%);
   background: #000; color: #fff; border-radius: 22px; min-height: 37px; padding: 9px 18px; display: flex; align-items: center; gap: 10px;
-  font: 600 .9375rem/1.25 var(--font); box-shadow: 0 10px 30px rgba(0,0,0,.25); max-width: calc(100vw - 32px); white-space: nowrap; overflow: hidden; }
+  font: 600 .9375rem/1.25 var(--font); box-shadow: 0 10px 30px rgba(0,0,0,.25); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; white-space: nowrap; overflow: hidden; }
 .island .i-icon { width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; background: var(--green); flex: none; }
 .island .i-icon svg { width: 13px; height: 13px; }
-.island button { color: #0a84ff; font-weight: 600; margin-left: 6px; }
+.island > span:not(.i-icon) { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: normal; }
+.island button { color: #0a84ff; font-weight: 600; margin: -9px -10px -9px 0; padding: 9px 10px; min-height: 44px; flex: none; white-space: nowrap; }
 
 /* Editors */
 textarea.editor { width: 100%; min-height: 60vh; border: 0; outline: none; background: none; resize: none; padding: 4px 20px; font-size: 1.0625rem; line-height: 1.5; }
