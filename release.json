@@ -1,4 +1,4 @@
 {
-  "version": "2.18.0",
-  "notes": "Today gets a new look.\n\n• Frosted glass cards over a slowly drifting blue sky (deep navy in Dark Mode).\n• One sentence up top sums up your day and the weather.\n• Glowing rings that sweep to your progress.\n• A real water glass that fills as you drink, with − and + 8 oz buttons.\n\nOnly Today has the new look for now. Tell me if you want it everywhere."
+  "version": "2.19.0",
+  "notes": "The glass look is now everywhere.\n\n• Every app has frosted glass cards over a slowly drifting blue sky (deep navy in Dark Mode), like Today.\n• Sheets, lists, chips and rings all got the glass treatment.\n• Prefer the old look? Settings → Look & Feel → Glass Look turns it off.\n• Reduce Motion stops the drifting sky; Reduce Transparency makes the cards solid."
 }

@@ -36,6 +36,7 @@ window.addEventListener('brain:wallpaper', () => document.querySelectorAll('.wal
 registerWorker();
 navigator.storage?.persist?.().catch(() => {});
 if (localStorage.getItem('brain.reduceMotion') === '1') document.documentElement.classList.add('reduce-motion');
+if (localStorage.getItem('brain.look') === 'classic') document.documentElement.classList.add('classic');
 
 async function loadRegistry() {
   if (!state.registry) state.registry = await (await fetch('/apps.json')).json();

@@ -11,9 +11,8 @@ export async function mount(el, ctx) {
   const today = ui.dayKey();
   const prof = await db.meta('profile').get();
   const p = ui.page(el, { title: 'Today', subtitle: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) });
-  // Glass look (2.18.0): aurora behind the page, hero sentence up top
+  // Hero sentence up top (the glass look itself lives in core/styles.css)
   p.view.classList.add('today-glass', 'intro');
-  p.view.prepend(h('div.aurora', { 'aria-hidden': 'true' }, [h('i'), h('i'), h('i')]));
   setTimeout(() => p.view.classList.remove('intro'), 1600);
   const hero = h('div.tg-hero');
   p.content.before(hero);

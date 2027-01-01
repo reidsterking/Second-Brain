@@ -116,7 +116,7 @@ export function page(host, opts) {
   body.addEventListener('scroll', () => nav.classList.toggle('scrolled', body.scrollTop > 8), { passive: true });
   // Tap the title bar to scroll back to the top, like the iPhone status bar
   nav.addEventListener('click', e => { if (!e.target.closest('button,a,input,select') && body.scrollTop > 0) body.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); });
-  view.append(nav, body);
+  view.append(h('div.aurora', { 'aria-hidden': 'true' }, [h('i'), h('i'), h('i')]), nav, body);
   if (opts.toolbar) view.append(opts.toolbar);
   host.append(view);
   if (old && !dir) {
@@ -312,17 +312,18 @@ export function swipe(rowNode, acts) {
   wrap.append(back, front);
   const max = acts.length * 80;
   let x0 = null, y0 = 0, dx = 0, open = false, horiz = null;
-  const reset = () => { open = false; front.style.transform = ''; };
+  const reset = () => { open = false; front.style.transform = ''; settle(); };
+  let settleT; const settle = () => { clearTimeout(settleT); settleT = setTimeout(() => { if (!open && x0 == null) wrap.classList.remove('moving'); }, 320); };
   front.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; horiz = null; dx = open ? -max : 0; front.style.transition = 'none'; });
   front.addEventListener('pointermove', e => {
     if (x0 == null) return;
     const mx = e.clientX - x0, my = e.clientY - y0;
     if (horiz == null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horiz = Math.abs(mx) > Math.abs(my);
     if (!horiz) return;
-    dx = Math.min(0, Math.max(-max - 40, (open ? -max : 0) + mx)); front.style.transform = `translateX(${dx}px)`;
+    dx = Math.min(0, Math.max(-max - 40, (open ? -max : 0) + mx)); wrap.classList.add('moving'); front.style.transform = `translateX(${dx}px)`;
   });
   const end = e => { if (x0 == null) return; x0 = null; front.style.transition = ''; if (!horiz) return; e.preventDefault?.();
-    open = dx < -max / 2; front.style.transform = open ? `translateX(${-max}px)` : ''; if (open) haptic('selection'); };
+    open = dx < -max / 2; front.style.transform = open ? `translateX(${-max}px)` : ''; if (open) haptic('selection'); else settle(); };
   front.addEventListener('pointerup', end); front.addEventListener('pointercancel', end);
   front.addEventListener('click', e => { if (open || horiz) { e.stopPropagation(); e.preventDefault(); if (open && !horiz) reset(); horiz = null; } }, true);
   return wrap;

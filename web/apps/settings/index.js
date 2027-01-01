@@ -33,7 +33,7 @@ export async function mount(el, ctx) {
       ui.section(null, [
         ui.row({ left: ui.glyph('#32ade6', wall), title: 'Wallpaper', chevron: true, onclick: () => ctx.go('wallpaper') }),
         ui.row({ left: ui.glyph('#007aff', grid), title: 'Home Screen', chevron: true, onclick: () => ctx.go('homescreen') }),
-        ui.row({ left: ui.glyph('#007aff', access), title: 'Motion & Haptics', chevron: true, onclick: () => ctx.go('feel') }),
+        ui.row({ left: ui.glyph('#007aff', access), title: 'Look & Feel', chevron: true, onclick: () => ctx.go('feel') }),
         ui.row({ left: ui.glyph('#ff9500', person), title: 'Profile & Targets', chevron: true, onclick: () => ctx.go('profile') }),
       ]),
       ui.section(null, [
@@ -183,7 +183,9 @@ export async function mount(el, ctx) {
   }
 
   function feelView() {
-    const p = sub('Motion & Haptics'); p.content.append(gap());
+    const p = sub('Look & Feel'); p.content.append(gap());
+    p.content.append(ui.section(null, [ui.row({ title: 'Glass Look', right: ui.toggle(ls('brain.look', 'glass') !== 'classic', v => { localStorage.setItem('brain.look', v ? 'glass' : 'classic'); document.documentElement.classList.toggle('classic', !v); }) })],
+      'Frosted glass over a slowly drifting blue sky. Turn it off for the classic gray look.'));
     p.content.append(ui.section(null, [
       ui.row({ title: 'Reduce Motion', right: ui.toggle(ls('brain.reduceMotion', '0') === '1', v => { localStorage.setItem('brain.reduceMotion', v ? '1' : '0'); document.documentElement.classList.toggle('reduce-motion', v); }) })],
       'Swaps zooms and slides for simple fades. Brain also follows Reduce Motion in iPhone Settings.'),

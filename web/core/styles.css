@@ -365,3 +365,68 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .large-title, .row .title, .row .sub, .card, .island span, .s-body { overflow-wrap: anywhere; }
 /* Numbers line up in lists (money, calories, sets) */
 .row .detail, .num { font-variant-numeric: tabular-nums; }
+
+/* ---------- Glass look (2.19.0): frosted surfaces over a drifting blue sky, in every app ----------
+   Icy sky in Light Mode, deep navy in Dark Mode. Settings → Motion & Haptics → Glass Look turns it off (html.classic). */
+html:not(.classic) {
+  --glass-fill: rgba(255,255,255,.52); --glass-line: rgba(255,255,255,.85); --glass-shine: rgba(255,255,255,.7);
+  --glass-shadow: 0 10px 30px rgba(20,70,150,.13), 0 1px 2px rgba(20,70,150,.08);
+  --bg-grouped: #dcecff; --bg-cell: #eef5ff; --bg-elevated: #eef5ff; --separator: rgba(40,80,140,.16);
+  --label-2: rgba(25,45,80,.72); --track: rgba(30,80,160,.12); --fill-2: rgba(30,80,160,.1); --fill: rgba(30,80,160,.16);
+  --sky-a: #bfe0ff; --sky-b: #eef6ff; --blob-1: rgba(90,170,255,.55); --blob-2: rgba(110,230,215,.45); --blob-3: rgba(140,180,255,.5);
+}
+@media (prefers-color-scheme: dark) {
+  html:not(.classic) {
+    --glass-fill: rgba(110,160,255,.11); --glass-line: rgba(170,210,255,.2); --glass-shine: rgba(255,255,255,.12);
+    --glass-shadow: 0 14px 40px rgba(0,8,30,.45), 0 1px 2px rgba(0,0,0,.3);
+    --bg-grouped: #0a1a33; --bg-cell: #142946; --bg-elevated: #142946; --separator: rgba(170,210,255,.14);
+    --label-2: rgba(215,230,255,.7); --track: rgba(170,210,255,.12); --fill-2: rgba(170,210,255,.1); --fill: rgba(170,210,255,.18);
+    --segment-selected: #2a4a78; --switch-off: #2a3c5c;
+    --sky-a: #0d2a55; --sky-b: #050d1c; --blob-1: rgba(30,110,230,.55); --blob-2: rgba(10,170,190,.35); --blob-3: rgba(50,80,200,.45);
+  }
+}
+@media (prefers-contrast: more) {
+  html:not(.classic) { --label-2: rgba(15,30,60,.85); --separator: rgba(40,80,140,.5); }
+  @media (prefers-color-scheme: dark) { html:not(.classic) { --label-2: rgba(230,240,255,.85); --separator: rgba(170,210,255,.45); } }
+}
+html:not(.classic) .view, html:not(.classic) .app-window { background: linear-gradient(170deg, var(--sky-a), var(--sky-b) 70%); }
+html:not(.classic) .view { isolation: isolate; }
+html:not(.classic) .sheet { background: linear-gradient(170deg, var(--sky-a), var(--sky-b) 80%); }
+.view > .aurora { display: none; }
+html:not(.classic) .view > .aurora { display: block; position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.view > .aurora i { position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; will-change: transform; }
+.view > .aurora i:nth-child(1) { left: -45vmax; top: -40vmax; background: radial-gradient(closest-side, var(--blob-1), transparent); animation: tg-drift1 22s ease-in-out infinite alternate; }
+.view > .aurora i:nth-child(2) { right: -50vmax; top: 10vmax; background: radial-gradient(closest-side, var(--blob-2), transparent); animation: tg-drift2 27s ease-in-out infinite alternate; }
+.view > .aurora i:nth-child(3) { left: -20vmax; bottom: -55vmax; background: radial-gradient(closest-side, var(--blob-3), transparent); animation: tg-drift3 31s ease-in-out infinite alternate; }
+.view.under > .aurora i { animation-play-state: paused; }
+@keyframes tg-drift1 { to { transform: translate(18vmax, 14vmax) scale(1.1); } }
+@keyframes tg-drift2 { to { transform: translate(-16vmax, 20vmax) scale(.9); } }
+@keyframes tg-drift3 { to { transform: translate(14vmax, -18vmax) scale(1.15); } }
+
+/* Frosted surfaces: lists, cards, stats, chips and chat bubbles, inside apps and sheets */
+html:not(.classic) :is(.view, .sheet) :is(.list, .card, .stat, .chip, .field-big, .bubble.them, .suggest button) {
+  background: linear-gradient(180deg, var(--glass-shine), transparent 42%), var(--glass-fill);
+  -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+  border: .5px solid var(--glass-line); box-shadow: var(--glass-shadow);
+}
+html:not(.classic) :is(.view, .sheet) :is(.list, .card) { border-radius: 24px; }
+html:not(.classic) :is(.view, .sheet) .chip.on { background: var(--tint); border-color: transparent; color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, var(--tint) 45%, transparent); }
+html:not(.classic) :is(.view, .sheet) .list .row { background: transparent; }
+html:not(.classic) :is(.view, .sheet) .row.tap:active { background: var(--fill-2); }
+html:not(.classic) :is(.view, .sheet) .progress { background: var(--track); }
+/* Rings: cut the middle out with a mask so the glass shows through (no painted disc on top) */
+html:not(.classic) .ring { background: none; }
+html:not(.classic) .ring::before { inset: 0; background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--track) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--w) - .5px), #000 calc(100% - var(--w))); mask: radial-gradient(farthest-side, transparent calc(100% - var(--w) - .5px), #000 calc(100% - var(--w))); }
+/* Swipe rows: see-through at rest; solid while sliding so the buttons underneath don't show through */
+html:not(.classic) .swipe .sw-front { background: transparent; }
+html:not(.classic) .swipe:not(.moving) .sw-actions { visibility: hidden; }
+html:not(.classic) .swipe.moving .sw-front { background: var(--bg-cell); }
+
+@media (prefers-reduced-motion: reduce) { .view > .aurora i { animation: none !important; } }
+html.reduce-motion .view > .aurora i { animation: none !important; }
+@media (prefers-reduced-transparency: reduce) {
+  html:not(.classic) { --glass-fill: var(--bg-cell); }
+  html:not(.classic) :is(.view, .sheet) :is(.list, .card, .stat, .chip, .field-big, .bubble.them, .suggest button) { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--bg-cell); }
+  html:not(.classic) .view > .aurora { display: none; }
+}
