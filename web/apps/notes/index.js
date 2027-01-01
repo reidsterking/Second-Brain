@@ -31,7 +31,9 @@ export function mount(el, ctx) {
       host.innerHTML = '';
       const ql = q.toLowerCase();
       const xs = all.filter(n => (!ql || (n.title + ' ' + n.body).toLowerCase().includes(ql)) && (!tag || tagsOf(n.title + ' ' + n.body).includes(tag)));
-      const row = n => ui.row({ title: n.title || firstLine(n.body) || 'New Note', sub: h('span', [h('b', { style: { fontWeight: 500, color: 'var(--label)' } }, ui.ago(n.updatedAt) + '  '), preview(n)]), onclick: () => ctx.go(n.id) });
+      const row = n => ui.swipe(ui.row({ title: n.title || firstLine(n.body) || 'New Note', sub: h('span', [h('b', { style: { fontWeight: 500, color: 'var(--label)' } }, ui.ago(n.updatedAt) + '  '), preview(n)]), onclick: () => ctx.go(n.id) }), [
+        { label: n.pinned ? 'Unpin' : 'Pin', color: 'var(--orange)', onclick: () => notes.update(n.id, { pinned: !n.pinned }) },
+        { label: 'Delete', color: 'var(--red)', onclick: () => { const { id, ...keep } = n; notes.remove(id); ui.toast('Note deleted', { action: 'Undo', onAction: () => notes.set(id, keep) }); } }]);
       const pinned = xs.filter(n => n.pinned), rest = xs.filter(n => !n.pinned);
       if (pinned.length) host.append(ui.section('Pinned', pinned.map(row)));
       if (rest.length) host.append(ui.section(pinned.length ? 'Notes' : null, rest.map(row), `${xs.length} note${xs.length === 1 ? '' : 's'}`));

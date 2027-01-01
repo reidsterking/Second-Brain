@@ -34,7 +34,7 @@ export function mount(el, ctx) {
     const done = all.filter(x => x.log?.[today] || (x.perWeek && weekCount(x, weekStart(new Date())) >= x.perWeek)).length;
     host.append(h('div.stat-grid', [
       h('div.stat', [h('div.k', { style: { '--dot': '#ff6482' } }, [h('i'), 'Today']), h('div.v.num', [String(done), h('small', ` of ${all.length}`)])]),
-      h('div.stat', [h('div.k', { style: { '--dot': 'var(--orange)' } }, [h('i'), 'Best Streak']), h('div.v.num', [String(Math.max(0, ...all.map(streak))), h('small', ' days')])])]));
+      h('div.stat', [h('div.k', { style: { '--dot': 'var(--orange)' } }, [h('i'), 'Best Streak']), h('div.v.num', (b => [String(b), h('small', b === 1 ? ' day' : ' days')])(Math.max(0, ...all.map(streak))))])]));
     if (!all.length) { host.append(ui.empty('No habits yet', 'Add something you want to do every day, and Brain can remind you.', 'check')); return; }
     const days = [...Array(7)].map((_, i) => ui.addDays(new Date(), i - 6));
     all.forEach((hb, i) => {

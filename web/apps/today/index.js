@@ -11,7 +11,7 @@ export async function mount(el, ctx) {
   const today = ui.dayKey();
   const prof = await db.meta('profile').get();
   const p = ui.page(el, { title: 'Today', subtitle: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) });
-  const slots = { rings: h('div'), week: h('div'), soon: h('div'), next: h('div'), habits: h('div'), food: h('div'), water: h('div'), journal: h('div'), goals: h('div'), weekEnd: h('div') };
+  const slots = { rings: h('div'), week: h('div'), shift: h('div'), soon: h('div'), next: h('div'), habits: h('div'), food: h('div'), water: h('div'), journal: h('div'), goals: h('div'), weekEnd: h('div') };
   p.content.append(...Object.values(slots));
   const unsubs = [], data = { tasks: [], habits: [], food: [] };
   const open = hash => { location.hash = hash; };
@@ -76,6 +76,14 @@ export async function mount(el, ctx) {
         h('div.progress', { style: { margin: '12px 0' } }, h('i', { style: { width: Math.min(100, sum('cal') / target * 100) + '%', background: 'var(--teal)' } })),
         h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', fontSize: '.875rem', color: 'var(--label-2)' } },
           [['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].map(([l, k]) => h('div', [h('b.num', { style: { color: 'var(--label)', fontSize: '1.0625rem' } }, sum(k) + 'g'), h('div', l)])))])]));
+  }, { order: null }));
+
+  // On shift: how long you've been working, one tap to the Work tab to end it
+  unsubs.push(db.col('shifts').watch(list => {
+    const cur = list.find(s => !s.end); slots.shift.innerHTML = '';
+    if (!cur) return;
+    const m = Math.round((Date.now() - cur.start) / 6e4);
+    slots.shift.append(ui.section(null, [ui.row({ left: ui.glyph('#34c759', 'clock'), title: 'On shift', sub: `Since ${new Date(cur.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · ${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`, detail: 'End', chevron: true, onclick: () => open('#/notes/work') })]));
   }, { order: null }));
 
   // Water: today's glasses, with a quick +1
