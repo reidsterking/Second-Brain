@@ -9,7 +9,8 @@
     {
       "id": "today",
       "name": "Today",
-      "color": "#ff3b30"
+      "color": "#ff3b30",
+      "css": true
     },
     {
       "id": "inbox",

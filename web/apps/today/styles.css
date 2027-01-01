@@ -1,0 +1,102 @@
+/* Today, glass edition (2.18.0): a slow blue aurora behind frosted cards, glowing rings and a live water glass.
+   Light appearance: icy sky. Dark appearance: deep navy. Only Today uses this. */
+.today-glass {
+  --glass-fill: rgba(255,255,255,.52); --glass-line: rgba(255,255,255,.85); --glass-shine: rgba(255,255,255,.7);
+  --glass-shadow: 0 10px 30px rgba(20,70,150,.13), 0 1px 2px rgba(20,70,150,.08);
+  --bg-grouped: #dcecff; --bg-cell: var(--glass-fill); --separator: rgba(40,80,140,.16);
+  --label-2: rgba(25,45,80,.72); --track: rgba(30,80,160,.12);
+  --sky-a: #bfe0ff; --sky-b: #eef6ff; --blob-1: rgba(90,170,255,.55); --blob-2: rgba(110,230,215,.45); --blob-3: rgba(140,180,255,.5);
+  background: linear-gradient(170deg, var(--sky-a), var(--sky-b) 70%);
+  isolation: isolate;
+}
+@media (prefers-color-scheme: dark) {
+  .today-glass {
+    --glass-fill: rgba(110,160,255,.11); --glass-line: rgba(170,210,255,.2); --glass-shine: rgba(255,255,255,.12);
+    --glass-shadow: 0 14px 40px rgba(0,8,30,.45), 0 1px 2px rgba(0,0,0,.3);
+    --bg-grouped: #0a1a33; --separator: rgba(170,210,255,.14);
+    --label-2: rgba(215,230,255,.7); --track: rgba(170,210,255,.12);
+    --sky-a: #0d2a55; --sky-b: #050d1c; --blob-1: rgba(30,110,230,.55); --blob-2: rgba(10,170,190,.35); --blob-3: rgba(50,80,200,.45);
+  }
+}
+
+/* The aurora: three soft light pools drifting slowly */
+.today-glass .aurora { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.today-glass .aurora i { position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; will-change: transform; }
+.today-glass .aurora i:nth-child(1) { left: -45vmax; top: -40vmax; background: radial-gradient(closest-side, var(--blob-1), transparent); animation: tg-drift1 22s ease-in-out infinite alternate; }
+.today-glass .aurora i:nth-child(2) { right: -50vmax; top: 10vmax; background: radial-gradient(closest-side, var(--blob-2), transparent); animation: tg-drift2 27s ease-in-out infinite alternate; }
+.today-glass .aurora i:nth-child(3) { left: -20vmax; bottom: -55vmax; background: radial-gradient(closest-side, var(--blob-3), transparent); animation: tg-drift3 31s ease-in-out infinite alternate; }
+@keyframes tg-drift1 { to { transform: translate(18vmax, 14vmax) scale(1.1); } }
+@keyframes tg-drift2 { to { transform: translate(-16vmax, 20vmax) scale(.9); } }
+@keyframes tg-drift3 { to { transform: translate(14vmax, -18vmax) scale(1.15); } }
+.today-glass .app-body { background: none; }
+
+/* Hero sentence instead of the plain large title */
+.today-glass .large-title, .today-glass > .app-body > .subtitle { display: none; }
+.today-glass .tg-hero { padding: 4px 20px 18px; }
+.today-glass .tg-eyebrow { font-size: .8125rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--label-2); }
+.today-glass .tg-hero h1 { font: 700 1.875rem/1.18 var(--font); letter-spacing: -.022em; margin: 6px 0 0; }
+.today-glass .tg-hero h1 .soft { color: var(--label-2); font-weight: 600; }
+.today-glass .tg-hero h1 button { font: inherit; color: inherit; letter-spacing: inherit; }
+
+/* Frosted glass surfaces */
+.today-glass .list, .today-glass .card, .today-glass .chip {
+  background: linear-gradient(180deg, var(--glass-shine), transparent 42%) , var(--glass-fill);
+  -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+  border: .5px solid var(--glass-line); box-shadow: var(--glass-shadow);
+}
+.today-glass .list, .today-glass .card { border-radius: 24px; }
+.today-glass .row { background: transparent; }
+.today-glass .chip.on { background: var(--tint); border-color: transparent; color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, var(--tint) 45%, transparent); }
+.today-glass .progress { background: var(--track); }
+.today-glass .progress > i { box-shadow: 0 0 10px currentColor; }
+
+/* Glowing rings */
+.today-glass .tg-rings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.today-glass .tg-ring { text-align: center; }
+.today-glass .tg-ring .dial { position: relative; width: 96px; height: 96px; margin: 0 auto; }
+.today-glass .tg-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.today-glass .tg-ring .ticks { fill: none; stroke: var(--label-2); stroke-width: 1.4; stroke-dasharray: .5 4.44; opacity: .45; }
+.today-glass .tg-ring .track { fill: none; stroke: var(--track); stroke-width: 9; }
+.today-glass .tg-ring .fill { fill: none; stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset 1.1s cubic-bezier(.2,.9,.25,1);
+  filter: drop-shadow(0 0 5px var(--glow)); }
+.today-glass .tg-ring .val { position: absolute; inset: 0; display: grid; place-items: center; font: 700 1.25rem/1 var(--rounded); letter-spacing: -.02em; }
+.today-glass .tg-ring .lbl { font-size: .8125rem; color: var(--label-2); margin-top: 8px; font-weight: 600; }
+
+/* The water glass */
+.today-glass .tg-water { display: flex; align-items: center; gap: 18px; width: 100%; text-align: left; padding: 16px 18px; }
+.today-glass .tumbler { width: 78px; height: 108px; flex: none; overflow: visible; filter: drop-shadow(0 8px 14px rgba(20,90,200,.25)); }
+.today-glass .tumbler .edge { stroke: rgba(40,110,210,.55); }
+@media (prefers-color-scheme: dark) { .today-glass .tumbler .edge { stroke: rgba(255,255,255,.85); } }
+.today-glass .tumbler .level { transition: transform 1s cubic-bezier(.2,.9,.25,1); }
+.today-glass .tumbler .w1 { animation: tg-wave 3.2s linear infinite; }
+.today-glass .tumbler .w2 { animation: tg-wave 5s linear infinite reverse; }
+.today-glass .tumbler .bub { animation: tg-bub 4s ease-in infinite; opacity: 0; }
+.today-glass .tumbler .bub:nth-of-type(2) { animation-delay: 1.3s; } .today-glass .tumbler .bub:nth-of-type(3) { animation-delay: 2.6s; }
+@keyframes tg-wave { to { transform: translateX(-40px); } }
+@keyframes tg-bub { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .8; } 100% { transform: translateY(-70px); opacity: 0; } }
+.today-glass .tg-water .kicker { font-size: .8125rem; font-weight: 600; color: var(--label-2); }
+.today-glass .tg-water .big { font: 700 2.5rem/1 var(--rounded); letter-spacing: -.03em; margin-top: 4px; }
+.today-glass .tg-water .big small { font-size: 1rem; font-weight: 600; color: var(--label-2); letter-spacing: 0; margin-left: 3px; }
+.today-glass .tg-water .of { font-size: .9375rem; color: var(--label-2); margin-top: 4px; }
+.today-glass .tg-water .btns { display: flex; gap: 8px; margin-top: 12px; }
+.today-glass .tg-water .btns button { height: 36px; min-width: 44px; padding: 0 14px; border-radius: 18px; font-weight: 600; font-size: .9375rem; }
+.today-glass .tg-water .btns .minus { background: var(--track); color: var(--label); }
+.today-glass .tg-water .btns .plus { background: #0a84ff; color: #fff; box-shadow: 0 6px 16px rgba(10,132,255,.4); }
+
+/* A soft rise as Today opens */
+.today-glass.intro .tg-hero, .today-glass.intro .section, .today-glass.intro .tg-habits { animation: tg-rise .7s cubic-bezier(.2,.9,.25,1) backwards; }
+.today-glass.intro .app-body > div:last-child > div:nth-child(2) > * { animation-delay: .06s; }
+.today-glass.intro .app-body > div:last-child > div:nth-child(n+3) > * { animation-delay: .12s; }
+.today-glass.intro .app-body > div:last-child > div:nth-child(n+6) > * { animation-delay: .18s; }
+@keyframes tg-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .today-glass .aurora i, .today-glass .tumbler .w1, .today-glass .tumbler .w2, .today-glass .tumbler .bub { animation: none !important; }
+}
+html.reduce-motion .today-glass .aurora i, html.reduce-motion .today-glass .tumbler * { animation: none !important; }
+@media (prefers-reduced-transparency: reduce) {
+  .today-glass { --glass-fill: #fff; }
+  .today-glass .list, .today-glass .card, .today-glass .chip { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-fill); }
+  .today-glass .aurora { display: none; }
+}
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) { .today-glass { --glass-fill: #13284a; } }
