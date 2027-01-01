@@ -113,6 +113,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         case "location.status": return Locator.shared.status
         case "location.request": return await Locator.shared.request()
         case "location.here": return try await Locator.shared.here()
+        case "location.learnStatus": return Locator.shared.learnStatus
+        case "location.learn": return await Locator.shared.setLearn(p["on"] as? Bool ?? false)
         default: throw BridgeError("Unknown method \(method)")
         }
     }
@@ -122,7 +124,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         var expiry: Any = NSNull()
         if let d = provisioningExpiry() { expiry = d.timeIntervalSince1970 * 1000 }
         return ["shell": shellVersion,
-                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric", "vision", "contacts", "net", "snooze", "healthWrite", "intents", "widgets", "queue", "leave", "water"],
+                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric", "vision", "contacts", "net", "snooze", "healthWrite", "intents", "widgets", "queue", "leave", "water", "leaveLearn"],
                 "ai": aiStatus(),
                 "healthAvailable": HKHealthStore.isHealthDataAvailable(),
                 "signingExpiry": expiry,
@@ -150,7 +152,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         let center = UNUserNotificationCenter.current()
         let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("brain.") && $0 != "brain.signing" && !$0.hasPrefix("brain.snooze.") }
         center.removePendingNotificationRequests(withIdentifiers: old)
-        var count = 0
+        var count = 0, sawLeave = false
+        defer { if !sawLeave { Locator.shared.stopWatching() } }
         for item in items.prefix(60) {
             guard let id = item["id"] as? String, let title = item["title"] as? String else { continue }
             let content = UNMutableNotificationContent()
@@ -168,6 +171,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
                 trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: true)
             } else if let l = item["leave"] as? [String: Any], let t = leaveTrigger(l, id: id) {
                 guard Locator.shared.status == "granted" else { continue }
+                if Locator.shared.canLearn {
+                    // Brain watches home itself (logs the time, skips it if the early reminder already went out).
+                    Locator.shared.watch(l, content: ["title": title, "body": content.body, "url": item["url"] as? String ?? "", "id": id])
+                    sawLeave = true; continue
+                }
                 trigger = t
             } else if let at = item["at"] as? Double {
                 let date = Date(timeIntervalSince1970: at / 1000)

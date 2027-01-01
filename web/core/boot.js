@@ -11,6 +11,7 @@ import { h, icons } from './ui.js';
 import * as native from './native.js';
 import * as notify from './notify.js';
 import * as widgets from './widgets.js';
+import { usualLeave, clock, EARLY } from '/apps/tasks/leave.js';
 import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus, recordUpdate } from './updater.js';
 
 const root = document.getElementById('root');
@@ -273,6 +274,7 @@ function startWatchers() {
   // Don't Forget: a reminder as you leave home.
   state.unsubs.push(db.meta('dontforget').watch(m => { state.data.dfHome = m.home || null; dontForgetNotifs(); }));
   state.unsubs.push(db.col('dontforget').watch(list => { state.data.dfItems = list; dontForgetNotifs(); }, { order: null }));
+  state.unsubs.push(db.col('departures').watch(list => { state.data.departures = list; dontForgetNotifs(); }, { order: null }));
   // Claude check-ins: badge for unread messages + pending suggestions, and a "ready" ping after each run time.
   let claudeMsgs = [], pendingSugg = 0;
   const checkinBadge = () => {
@@ -309,14 +311,27 @@ window.addEventListener('brain:water-remind', waterNotifs);
 /** What to grab today: items for every day plus today's weekday. */
 export function dontForgetToday(items = [], d = new Date()) { return items.filter(x => !x.days?.length || x.days.includes(d.getDay())); }
 function dontForgetNotifs() {
-  const home = state.data.dfHome, list = dontForgetToday(state.data.dfItems || []);
-  // One-off "when I leave" reminders first, then what you grab every time.
+  const home = state.data.dfHome;
+  if (!home?.lat) { notify.setSource('dontforget', []); return; }
+  // One-off "when I leave" reminders first, then what you grab every time (that day).
   const once = (state.data.tasksAll || []).filter(t => t.leave && !t.done).map(t => t.title);
-  if (!home?.lat || (!list.length && !once.length)) { notify.setSource('dontforget', []); return; }
-  const names = [...once, ...list.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(x => x.text)];
-  const body = names.length > 4 ? names.slice(0, 4).join(', ') + ` and ${names.length - 4} more` : names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
-  notify.setSource('dontforget', [{ id: 'dontforget.leave', title: 'Don’t forget', body, leave: { lat: home.lat, lon: home.lon, radius: home.radius || 150 }, url: '#/tasks/leave', thread: 'tasks', priority: true }]);
+  const namesFor = d => [...once, ...dontForgetToday(state.data.dfItems || [], d).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(x => x.text)];
+  const join = names => names.length > 4 ? names.slice(0, 4).join(', ') + ` and ${names.length - 4} more` : names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
+  const items = [], now = new Date(), deps = state.data.departures || [];
+  const names = namesFor(now);
+  if (names.length) items.push({ id: 'dontforget.leave', title: 'Don’t forget', body: join(names), leave: { lat: home.lat, lon: home.lon, radius: home.radius || 150 }, url: '#/tasks/leave', thread: 'tasks', priority: true });
+  // Learned routine: remind 15 minutes before you usually head out (today and tomorrow).
+  if (localStorage.getItem('brain.leaveLearn') === '1') for (const k of [0, 1]) {
+    const d = ui.addDays(now, k), u = usualLeave(deps, d), list = namesFor(d);
+    if (!u || !list.length) continue;
+    const at = new Date(d); at.setHours(0, u.minutes - EARLY, 0, 0);
+    if (at <= now) continue;
+    if (!k && deps.some(x => ui.dayKey(new Date(+x.at)) === ui.dayKey(now) && new Date(+x.at).getHours() >= 4)) continue; // already left today
+    items.push({ id: `dontforget.early.${ui.dayKey(d)}`, title: `Leaving around ${clock(u.minutes)}?`, body: 'Don’t forget: ' + join(list), at: +at, url: '#/tasks/leave', thread: 'tasks', priority: true });
+  }
+  notify.setSource('dontforget', items);
 }
+window.addEventListener('brain:leave-learn', dontForgetNotifs);
 
 function paydayNotifs() {
   const pay = state.data.pay;

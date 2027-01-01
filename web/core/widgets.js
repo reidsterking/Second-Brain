@@ -75,6 +75,7 @@ async function apply(it) {
   if (it.type === 'inbox') { if (text) db.col('inbox').set(it.id, { text, createdAt: it.at || Date.now(), source: 'share' }); }
   else if (it.type === 'task') { if (text) db.col('tasks').set(it.id, { ...taskFromText(text), createdAt: it.at || Date.now(), source: 'share' }); }
   else if (it.type === 'habit') { if (it.habitId && /^\d{4}-\d{2}-\d{2}$/.test(it.day || '')) db.col('habits').update(it.habitId, { ['log.' + it.day]: !!it.done }); }
+  else if (it.type === 'left') { if (+it.at > 0) db.col('departures').set(it.id, { at: +it.at }); }
   else if (it.type === 'water') {
     // Each glass counts once, even if this runs again.
     const day = /^\d{4}-\d{2}-\d{2}$/.test(it.day || '') ? it.day : ui.dayKey();

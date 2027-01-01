@@ -8,6 +8,8 @@ extension Notification.Name { static let brainOpenURL = Notification.Name("brain
 
 @main
 struct BrainApp: App {
+    // Created at launch so iOS can wake Brain in the background when you leave home.
+    init() { _ = Locator.shared }
     var body: some Scene {
         WindowGroup {
             BrainWebView()

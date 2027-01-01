@@ -9,6 +9,32 @@ export const forToday = (items, d = new Date()) => items.filter(x => !x.days?.le
 const when = x => !x.days?.length ? 'Every time you leave' : x.days.length === 5 && [1, 2, 3, 4, 5].every(d => x.days.includes(d)) ? 'Weekdays'
   : x.days.length === 2 && x.days.includes(0) && x.days.includes(6) ? 'Weekends' : x.days.slice().sort().map(d => DAYS[d]).join(', ');
 
+/** When do you usually head out on this day? Looks at the first time you left home each day
+ *  (after 4 AM) over the last 8 weeks. Same weekday if there are 3+, else weekdays/weekends if 4+.
+ *  Only answers when those times agree (typically within ~25 minutes). Returns { minutes, n, basis } or null. */
+export function usualLeave(departures = [], d = new Date()) {
+  const cutoff = +d - 56 * 864e5, first = {};
+  for (const x of departures) {
+    const t = new Date(+x.at); if (!(+t > cutoff)) continue;
+    const m = t.getHours() * 60 + t.getMinutes(); if (m < 240) continue;
+    const k = t.getFullYear() + '-' + t.getMonth() + '-' + t.getDate();
+    if (!first[k] || m < first[k].m) first[k] = { m, wd: t.getDay(), at: +t };
+  }
+  const days = Object.values(first).sort((a, b) => b.at - a.at), wd = d.getDay(), weekend = wd === 0 || wd === 6;
+  const pick = (xs, min) => {
+    xs = xs.slice(0, 6); if (xs.length < min) return null;
+    const ms = xs.map(x => x.m).sort((a, b) => a - b), med = ms[ms.length >> 1];
+    const dev = ms.map(m => Math.abs(m - med)).sort((a, b) => a - b)[ms.length >> 1];
+    return dev <= 25 ? { minutes: Math.round(med / 5) * 5, n: xs.length } : null;
+  };
+  const same = pick(days.filter(x => x.wd === wd), 3);
+  if (same) return { ...same, basis: DAYS[wd] + 's' };
+  const grp = pick(days.filter(x => (x.wd === 0 || x.wd === 6) === weekend), 4);
+  return grp ? { ...grp, basis: weekend ? 'Weekends' : 'Weekdays' } : null;
+}
+export const clock = m => { const h = Math.floor(m / 60) % 24, mm = String(m % 60).padStart(2, '0'); return `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`; };
+export const EARLY = 15;
+
 const LEAVE_RE = /\b(when|as|once) i (leave|head out|go out|get out)( the house| home)?\b|\bon my way out\b|\bwhen leaving( home)?\b|\bbefore i leave\b/i;
 /** Does the text ask for a leave-home reminder? Returns the text without that phrase. */
 export function leavePhrase(t) { return LEAVE_RE.test(t) ? t.replace(LEAVE_RE, ' ').replace(/\s+/g, ' ').trim() : null; }
@@ -34,9 +60,11 @@ export function parseItem(t) {
 export function createLeave({ ui, db, native, tasksCol, rowFor }) {
   const { h } = ui;
   const col = db.col('dontforget'), meta = db.meta('dontforget');
-  let items = [], home = null, canLeave = false, onChange = () => {};
+  let items = [], home = null, canLeave = false, canLearn = false, learn = null, departures = [], onChange = () => {};
   meta.get().then(m => { home = m.home || null; onChange(); });
   native.has('leave').then(v => { canLeave = v; onChange(); });
+  native.has('leaveLearn').then(async v => { canLearn = v; if (v) { try { learn = await native.call('location.learnStatus'); } catch {} } onChange(); });
+  const unsubDep = db.col('departures').watch(l => { departures = l; onChange(); }, { order: null });
 
   /** Add from the bar. `repeat` true keeps it for every time you leave; false is a one-off reminder. */
   function add(text, { repeat }) {
@@ -63,7 +91,27 @@ export function createLeave({ ui, db, native, tasksCol, rowFor }) {
     const homeRow = !canLeave ? ui.row({ title: 'Needs the Brain app on your iPhone', sub: 'Reminders as you leave home only work in the iPhone app.' })
       : home ? ui.row({ left: ui.glyph('#34c759', 'pin'), title: 'Home is set', sub: `Brain reminds you as you leave (about ${home.radius || 150} m out).`, chevron: true, onclick: homeMenu })
       : ui.row({ title: 'Set Home to Where I Am Now', tint: true, onclick: setHome });
-    host.append(ui.section('Home', [homeRow], canLeave ? 'Brain saves only where home is. Your iPhone notices when you leave; nothing tracks where you go.' : null));
+    const rows = [homeRow];
+    if (home && canLearn) {
+      const on = !!learn?.on, active = !!learn?.active;
+      rows.push(ui.row({ title: 'Remind Me Before I Leave', sub: on && !active ? 'Needs Location set to Always for Brain in Settings.' : 'Learns when you usually head out and reminds you 15 minutes early.', right: ui.toggle(on, v => setLearn(v)) }));
+      if (on) {
+        const today = usualLeave(departures), wd = [1, 2, 3, 4, 5].map(i => { const d = new Date(); d.setDate(d.getDate() + ((i - d.getDay() + 7) % 7)); return usualLeave(departures, d); });
+        const u = today || wd.find(Boolean);
+        rows.push(ui.row({ left: ui.glyph('#007aff', 'clock'), title: u ? `You usually leave around ${clock(u.minutes)}` : 'Still learning your routine',
+          sub: u ? `${u.basis} · reminder at ${clock(u.minutes - EARLY)}` : `${departures.length ? `${departures.length} departure${departures.length === 1 ? '' : 's'} so far. ` : ''}After a few days of leaving around the same time, reminders move 15 minutes earlier.` }));
+      }
+    }
+    host.append(ui.section('Home', rows, canLeave ? (learn?.on ? 'Brain saves where home is and the times you leave. It never records where you go.' : 'Brain saves only where home is. Your iPhone notices when you leave; nothing tracks where you go.') : null));
+  }
+  async function setLearn(on) {
+    try {
+      learn = await native.call('location.learn', { on });
+      localStorage.setItem('brain.leaveLearn', learn.on ? '1' : '0');
+      if (on && !learn.always) ui.toast('Set Location to Always for Brain in Settings → Brain → Location', { icon: 'info', color: 'var(--orange)', ms: 6000 });
+      window.dispatchEvent(new Event('brain:leave-learn'));
+      onChange();
+    } catch (e) { ui.toast(String(e.message || e).slice(0, 90), { icon: 'info', color: 'var(--orange)' }); }
   }
 
   async function setHome() {
@@ -95,5 +143,5 @@ export function createLeave({ ui, db, native, tasksCol, rowFor }) {
   }
 
   const unsub = col.watch(l => { items = l.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); onChange(); }, { order: null });
-  return { add, render, unsub, set onChange(f) { onChange = f; }, count: () => items.length };
+  return { add, render, unsub: () => { unsub(); unsubDep(); }, set onChange(f) { onChange = f; }, count: () => items.length };
 }

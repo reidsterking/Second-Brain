@@ -24,7 +24,9 @@
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Brain can save the food, water and workouts you log to Apple Health, if you turn that on.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Weather uses your location to show local conditions.</string>
+	<string>Weather shows local conditions, and Reminders uses it once to save where home is.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Reminders notes the time you leave home so it can remind you a few minutes before. Brain never records where you go.</string>
 	<key>UIRequiresFullScreen</key>
 	<false/>
 	<key>UIStatusBarStyle</key>

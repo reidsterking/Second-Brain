@@ -1,4 +1,4 @@
 {
-  "version": "2.13.0",
-  "notes": "Tasks and Don't Forget are now one app: Reminders.\n\n• The new Leaving tab holds what to grab when you head out. Type \"keys\" or \"gym bag on Mondays\" for every time, or add \"once\" (\"umbrella once\") for just the next time.\n• From any tab, type \"return library book when I leave\" and it joins your leaving reminder.\n• Any reminder can be switched to When I Leave Home in its details.\n• Your iPhone still reminds you as you leave home. One-off items drop off once you check them off."
+  "version": "2.14.0",
+  "notes": "Reminders learns when you leave.\n\n• Turn on Remind Me Before I Leave in Reminders → Leaving. After a few days of heading out around the same time (say 7:00), your Don't Forget list arrives 15 minutes early, at 6:45, instead of at the door.\n• If the early reminder already went out, you won't get it again as you leave.\n• Brain saves the time you leave, never where you go. It needs Location set to Always."
 }
