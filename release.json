@@ -1,4 +1,4 @@
 {
-  "version": "2.20.0",
-  "notes": "Brain knows the Red Robin menu now.\n\n• When you take a phone order in Work, Brain finishes item names as you type, including Donatos pizza.\n• It asks what each item still needs: pink or no pink, which side, dressing, wing flavor and count, pizza size. Tap an answer to add it.\n• Orders that still need answers say how many in the list.\n• Brain can't read a line? On your iPhone, Apple Intelligence takes a guess."
+  "version": "2.20.1",
+  "notes": "Fixed the order helper sliding sideways.\n\n• The answer buttons (like the side choices) now wrap onto extra lines, so you can see every choice without swiping.\n• Swiping no longer drags the whole order screen to the side."
 }
