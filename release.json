@@ -1,4 +1,4 @@
 {
-  "version": "2.12.0",
-  "notes": "New: Don't Forget, and more water tracking.\n\n• Don't Forget is a new app on your Home Screen. List what you need when you leave (keys, wallet, \"gym bag on Mondays\"), set your home once, and your iPhone reminds you as you walk out the door. Brain saves only where home is and never tracks where you go.\n• Water shows on Today with a quick + Glass button.\n• Water reminders (turn them on in Food → Daily Goals) nudge you at 10, 12, 2, 4 and 6, but only when you're behind.\n• New Water widget: tap to add a glass.\n• The Home Screen and Lock Screen widgets and Share to Brain are now on your iPhone."
+  "version": "2.13.0",
+  "notes": "Tasks and Don't Forget are now one app: Reminders.\n\n• The new Leaving tab holds what to grab when you head out. Type \"keys\" or \"gym bag on Mondays\" for every time, or add \"once\" (\"umbrella once\") for just the next time.\n• From any tab, type \"return library book when I leave\" and it joins your leaving reminder.\n• Any reminder can be switched to When I Leave Home in its details.\n• Your iPhone still reminds you as you leave home. One-off items drop off once you check them off."
 }

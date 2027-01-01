@@ -2,6 +2,7 @@
 // Data: tasks { title, notes, due: 'YYYY-MM-DD'|null, done, doneAt, flagged, remindAt?: ms, repeat?: {hour, minute, weekday?|weekdays?}, list?: string, subtasks?: [{text, done}] }
 // Lists: type “#work” in the bar to file a task. meta/tasks { lists: [names] } keeps the order of lists you made.
 import { parseWhen, describeAt, describeRepeat } from '/core/when.js';
+import { createLeave, leavePhrase } from './leave.js';
 
 export function mount(el, ctx) {
   const { ui, db, native } = ctx; const { h } = ui;
@@ -9,16 +10,22 @@ export function mount(el, ctx) {
   let lists = ['Home', 'Work'], list = localStorage.getItem('tasks.list') || '';
   meta.get().then(m => { if (m?.lists?.length) { lists = m.lists; drawChips(); } }).catch(() => {});
   const listsUsed = () => [...new Set([...lists, ...all.map(x => x.list).filter(Boolean)])];
-  let all = [], view = localStorage.getItem('tasks.view') || 'today';
+  let all = [], view = ctx.path?.[0] === 'leave' ? 'leave' : localStorage.getItem('tasks.view') || 'today';
   const today = () => ui.dayKey();
 
   // Floating quick-add bar (glass, functional layer)
-  const quick = h('input', { placeholder: 'Add a task or reminder', enterkeyhint: 'done', 'aria-label': 'New task' });
+  const quick = h('input', { placeholder: 'Add a reminder', enterkeyhint: 'done', 'aria-label': 'New task' });
   const hint = h('div', { style: { position: 'absolute', left: '16px', right: '16px', bottom: 'calc(var(--safe-b) + 76px)', zIndex: '25', display: 'none', justifyContent: 'center' } });
   const addBtn = h('button.tb-btn.prominent', { 'aria-label': 'Add', html: ui.icons.plus, onclick: () => quick.value.trim() ? submit() : edit() });
   const toolbar = h('div', [hint, h('div.toolbar', [h('label.tb-search.glass', [quick]), addBtn])]);
-  const p = ui.page(el, { title: 'Tasks', toolbar });
-  const seg = ui.segmented([['today', 'Today'], ['upcoming', 'Upcoming'], ['all', 'All'], ['done', 'Done']], view, v => { view = v; localStorage.setItem('tasks.view', v); render(); });
+  const p = ui.page(el, { title: 'Reminders', toolbar });
+  const makeSeg = () => ui.segmented([['today', 'Today'], ['upcoming', 'Upcoming'], ['all', 'All'], ['leave', 'Leaving'], ['done', 'Done']], view, v => { view = v; localStorage.setItem('tasks.view', v); syncPlaceholder(); render(); });
+  let seg = makeSeg();
+  const syncPlaceholder = () => { quick.placeholder = view === 'leave' ? 'Keys, “gym bag on Mondays”, “book once”' : 'Add a reminder'; };
+  syncPlaceholder();
+  // Leaving: things to grab as you head out (Brain reminds you as you leave home)
+  const leave = createLeave({ ui, db, native, tasksCol: tasks, rowFor: t => taskRow(t) });
+  leave.onChange = () => render();
   const listHost = h('div'), chipHost = h('div', { style: { marginTop: '10px' } });
   p.content.append(seg, chipHost, listHost);
   function drawChips() {
@@ -53,6 +60,14 @@ export function mount(el, ctx) {
   quick.addEventListener('keydown', e => { if (e.key === 'Enter' && quick.value.trim()) submit(); });
   async function submit() {
     const text = quick.value.trim(); if (!text) return;
+    // "when I leave", or anything typed on the Leaving tab, becomes a leave-home reminder
+    const lp = leavePhrase(text);
+    if (view === 'leave' || lp !== null) {
+      const body = lp ?? text, once = /\b(just once|once|next time|only once)\b/i;
+      const r = leave.add(body.replace(once, ' ').replace(/\s+/g, ' ').trim(), { repeat: view === 'leave' && !once.test(body) });
+      if (r) { quick.value = ''; preview(); ensurePermission(); }
+      return;
+    }
     // “#work” picks a list (matches an existing one, any case)
     let tagged = null;
     const stripped = text.replace(/(^|\s)#([\w-]+)/g, (m, sp, tag) => { tagged = listsUsed().find(l => l.toLowerCase().replace(/\s+/g, '') === tag.toLowerCase()) || cap(tag); return ' '; }).replace(/\s+/g, ' ').trim();
@@ -77,7 +92,7 @@ export function mount(el, ctx) {
     const overdue = !t.done && t.due && t.due < today();
     const when = t.repeat ? describeRepeat(t.repeat) : t.remindAt ? describeAt(t.remindAt) : t.due ? ui.relDay(t.due) : null;
     const st = t.subtasks?.length ? `${t.subtasks.filter(x => x.done).length}/${t.subtasks.length}` : null;
-    const sub = [when, st, !list && t.list ? t.list : null, t.notes].filter(Boolean).join(' · ');
+    const sub = [when, t.leave ? 'When you leave' : null, st, !list && t.list ? t.list : null, t.notes].filter(Boolean).join(' · ');
     const r = ui.row({ left: ui.checkbox(t.done, v => complete(t, v), 'Complete ' + t.title), title: t.title, sub, onclick: () => edit(t) });
     r.style.setProperty('--sep-l', '54px');
     if (t.done) r.querySelector('.title').style.color = 'var(--label-2)';
@@ -114,6 +129,8 @@ export function mount(el, ctx) {
   }
   function render() {
     listHost.innerHTML = '';
+    chipHost.style.display = view === 'leave' ? 'none' : '';
+    if (view === 'leave') { leave.render(listHost, all); return; }
     const t = today();
     const mine = list ? all.filter(x => x.list === list) : all;
     const open = mine.filter(x => !x.done);
@@ -147,7 +164,7 @@ export function mount(el, ctx) {
     const notes = ui.textarea(t.notes, { placeholder: 'Notes', rows: 3 });
     const due = ui.input(t.due || '', { type: 'date', right: true });
     const at = ui.input(t.remindAt ? new Date(t.remindAt - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '', { type: 'datetime-local', right: true });
-    let flagged = !!t.flagged, repeat = t.repeat || null, subs = (t.subtasks || []).map(x => ({ ...x }));
+    let leaveOn = !!t.leave, flagged = !!t.flagged, repeat = t.repeat || null, subs = (t.subtasks || []).map(x => ({ ...x }));
     const listSel = h('select', { 'aria-label': 'List' }); const fillLists = () => { listSel.replaceChildren(...[['', 'None'], ...listsUsed().map(l => [l, l]), ['+', 'New List…']].map(([v, l]) => h('option', { value: v }, l))); };
     fillLists(); listSel.value = t.id ? (t.list || '') : (list || '');
     listSel.onchange = () => { if (listSel.value === '+') { listSel.value = ''; newList(n => { fillLists(); listSel.value = n; }); } };
@@ -164,7 +181,7 @@ export function mount(el, ctx) {
     repeatSel.value = !repeat ? '' : repeat.weekdays ? 'weekdays' : repeat.weekday ? 'week' : 'day';
     const s = ui.sheet({ title: t.id ? 'Details' : 'New Task', done: t.id ? 'Done' : 'Add', onDone: () => {
       const pend = [...subHost.querySelectorAll('input.inline')].pop()?.value.trim(); if (pend) subs.push({ text: pend, done: false });
-      const data = { title: title.value.trim(), notes: notes.value.trim(), due: due.value || null, flagged, list: listSel.value && listSel.value !== '+' ? listSel.value : null, subtasks: subs };
+      const data = { title: title.value.trim(), notes: notes.value.trim(), due: due.value || null, flagged, leave: leaveOn, list: listSel.value && listSel.value !== '+' ? listSel.value : null, subtasks: subs };
       if (!data.title) { ui.toast('Add a title', { icon: 'info', color: 'var(--orange)' }); return false; }
       const when = at.value ? new Date(at.value) : null;
       data.remindAt = when && !repeatSel.value ? +when : null;
@@ -181,12 +198,15 @@ export function mount(el, ctx) {
       subHost,
       ui.section(null, [ui.field('List', listSel)]),
       ui.section(null, [ui.field('Date', due), ui.field('Remind Me', at), ui.field('Repeat', repeatSel),
-        h('div.row', [h('span.title', { style: { flex: 1 } }, 'Flagged'), ui.toggle(flagged, v => flagged = v)])], 'Reminders arrive as iPhone notifications, even when Brain is closed.'),
+        h('div.row', [h('span.title', { style: { flex: 1 } }, 'When I Leave Home'), ui.toggle(leaveOn, v => leaveOn = v)]),
+        h('div.row', [h('span.title', { style: { flex: 1 } }, 'Flagged'), ui.toggle(flagged, v => flagged = v)])], 'Reminders arrive as iPhone notifications, even when Brain is closed. When I Leave Home adds it to the reminder you get as you head out.'),
       h('div.section', h('div', { style: { display: 'flex', gap: '8px' } }, [['Today', 0], ['Tomorrow', 1], ['Weekend', (6 - new Date().getDay() + 7) % 7 || 7], ['Next Week', 7]].map(([l, n]) =>
         h('button.btn.secondary', { style: { minHeight: '44px', fontSize: '.9375rem', padding: '0 8px', whiteSpace: 'nowrap' }, onclick: () => due.value = ui.dayKey(ui.addDays(new Date(), n)) }, l)))),
       t.id ? ui.section(null, [ui.row({ title: 'Delete Task', danger: true, onclick: () => { s.close(); remove(t); } })]) : null);
     if (!t.id) setTimeout(() => title.focus(), 350);
   }
   const unsub = tasks.watch(xs => { all = xs; drawChips(); render(); }, { order: 'createdAt', dir: 'asc' });
-  return { unmount: unsub };
+  // #/tasks/leave opens the Leaving tab (the leave-home notification links here)
+  const route = path => { if (path[0] === 'leave' && view !== 'leave') { view = 'leave'; const s2 = makeSeg(); seg.replaceWith(s2); seg = s2; syncPlaceholder(); render(); } };
+  return { route, unmount: () => { unsub(); leave.unsub(); } };
 }

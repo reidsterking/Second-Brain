@@ -18,13 +18,8 @@
     },
     {
       "id": "tasks",
-      "name": "Tasks",
+      "name": "Reminders",
       "color": "#007aff"
-    },
-    {
-      "id": "dontforget",
-      "name": "Don’t Forget",
-      "color": "#ff9500"
     },
     {
       "id": "calendar",

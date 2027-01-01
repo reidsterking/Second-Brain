@@ -207,7 +207,7 @@ function startWatchers() {
   state.unsubs.push(db.col('tasks').watch(list => {
     const today = ui.dayKey();
     const due = list.filter(t => !t.done && t.due && t.due <= today).sort((a, b) => (a.remindAt || 9e15) - (b.remindAt || 9e15));
-    state.data.dueTasks = due; state.data.tasksAll = list; widgets.update({ tasks: list });
+    state.data.dueTasks = due; state.data.tasksAll = list; widgets.update({ tasks: list }); dontForgetNotifs();
     setBadge('tasks', due.length); morning();
     state.renderBrief?.();
     notify.setSource('tasks', list.filter(t => !t.done && (t.remindAt || t.repeat)).map(t => ({
@@ -310,10 +310,12 @@ window.addEventListener('brain:water-remind', waterNotifs);
 export function dontForgetToday(items = [], d = new Date()) { return items.filter(x => !x.days?.length || x.days.includes(d.getDay())); }
 function dontForgetNotifs() {
   const home = state.data.dfHome, list = dontForgetToday(state.data.dfItems || []);
-  if (!home?.lat || !list.length) { notify.setSource('dontforget', []); return; }
-  const names = list.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(x => x.text);
+  // One-off "when I leave" reminders first, then what you grab every time.
+  const once = (state.data.tasksAll || []).filter(t => t.leave && !t.done).map(t => t.title);
+  if (!home?.lat || (!list.length && !once.length)) { notify.setSource('dontforget', []); return; }
+  const names = [...once, ...list.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(x => x.text)];
   const body = names.length > 4 ? names.slice(0, 4).join(', ') + ` and ${names.length - 4} more` : names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
-  notify.setSource('dontforget', [{ id: 'dontforget.leave', title: 'Don’t forget', body, leave: { lat: home.lat, lon: home.lon, radius: home.radius || 150 }, url: '#/dontforget', thread: 'dontforget', priority: true }]);
+  notify.setSource('dontforget', [{ id: 'dontforget.leave', title: 'Don’t forget', body, leave: { lat: home.lat, lon: home.lon, radius: home.radius || 150 }, url: '#/tasks/leave', thread: 'tasks', priority: true }]);
 }
 
 function paydayNotifs() {

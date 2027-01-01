@@ -32,7 +32,7 @@ export async function mount(el, ctx) {
         h('div', { style: { font: '600 1.0625rem var(--font)' } }, openT ? `${openT} left to do` : doneT ? 'Today is handled' : 'A clear day'),
         w ? h('button', { onclick: () => open('#/weather'), style: { color: 'var(--label-2)', fontSize: '.9375rem' } }, `${Math.round(w.temp)}° ${w.cond || ''}`) : null]),
       h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr' } }, [
-        ring((doneT) / Math.max(1, doneT + openT), 'var(--blue)', `${doneT}/${doneT + openT}`, 'Tasks'),
+        ring((doneT) / Math.max(1, doneT + openT), 'var(--blue)', `${doneT}/${doneT + openT}`, 'To Do'),
         ring(hs.length ? doneH / hs.length : 0, '#ff6482', `${doneH}/${hs.length}`, 'Habits'),
         ring(cal / target, 'var(--teal)', cal >= 1000 ? (cal / 1000).toFixed(1) + 'k' : String(cal), 'Calories')]),
     ])));
@@ -51,7 +51,7 @@ export async function mount(el, ctx) {
     }));
     rows.forEach(r => r.style.setProperty('--sep-l', '54px'));
     rows.forEach((r, i) => { if (due[i].due < today && !due[i].repeat) r.querySelector('.sub').style.color = 'var(--red)'; });
-    slots.next.append(ui.section('Up Next', rows.length ? rows : [ui.row({ title: 'Nothing due today', sub: 'Add a task or reminder from Tasks.' })], null, { big: true, action: { label: 'Tasks', onclick: () => open('#/tasks') } }));
+    slots.next.append(ui.section('Up Next', rows.length ? rows : [ui.row({ title: 'Nothing due today', sub: 'Add one in Reminders.' })], null, { big: true, action: { label: 'Reminders', onclick: () => open('#/tasks') } }));
   }, { order: null }));
 
   unsubs.push(db.col('habits').watch(list => {

@@ -7,12 +7,15 @@ import * as native from './native.js';
 import { habitDoneToday, completeTask } from './progress.js';
 import { safeToSpend } from './payday.js';
 import { parseWhen } from './when.js';
+import { leavePhrase } from '/apps/tasks/leave.js';
 
 let data = {}, last = '', timer = null, on = null;
 export async function enabled() { if (on === null) on = await native.has('widgets'); return on; }
 
 /** A task from plain words, like Siri and the Tasks bar: "call mom tomorrow at 5". */
 export function taskFromText(text) {
+  const lp = leavePhrase(text);
+  if (lp !== null) return { title: (lp || text).replace(/^./, c => c.toUpperCase()), done: false, flagged: false, due: null, leave: true };
   const r = parseWhen(text), d = { title: (r.rest || text).replace(/^./, c => c.toUpperCase()), done: false, flagged: false, due: null };
   if (r.repeat) { d.repeat = r.repeat; d.due = ui.dayKey(); } else if (r.at) { d.due = ui.dayKey(r.at); if (!r.at.allDay) d.remindAt = +r.at; }
   return d;
