@@ -1,4 +1,4 @@
 {
-  "version": "2.19.0",
-  "notes": "The glass look is now everywhere.\n\n• Every app has frosted glass cards over a slowly drifting blue sky (deep navy in Dark Mode), like Today.\n• Sheets, lists, chips and rings all got the glass treatment.\n• Prefer the old look? Settings → Look & Feel → Glass Look turns it off.\n• Reduce Motion stops the drifting sky; Reduce Transparency makes the cards solid."
+  "version": "2.19.1",
+  "notes": "• Journal's Write Today's Entry button is blue now, to match the glass look."
 }

@@ -3,6 +3,8 @@ const MOODS = [[5, 'Great', '#34c759'], [4, 'Good', '#30b0c7'], [3, 'Okay', '#ff
 import { promptFor } from '/core/prompts.js';
 export function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
+  // Buttons and accents inside Journal are blue (the home screen tile stays dark)
+  el.closest('.app-window')?.style.setProperty('--tint', 'var(--blue)');
   const journal = db.col('journal');
   let all = [], editing = null;
   const unsub = journal.watch(list => { all = list; if (!editing) list_(); }, { order: 'day' });
