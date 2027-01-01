@@ -8,8 +8,8 @@ export async function showWeek(ctx) {
   const s = ui.sheet({ title: 'Your Week' });
   s.body.append(h('div', { style: { padding: '40px', textAlign: 'center', color: 'var(--label-2)' } }, 'Adding up your week…'));
   const L = c => db.col(c).list({ order: null }).catch(() => []);
-  const [tasks, habits, money, workouts, food, journal, goals, moneyGoals, people, prof] = await Promise.all(
-    ['tasks', 'habits', 'money', 'workouts', 'food', 'journal', 'goals', 'money_goals', 'people'].map(L).concat(db.meta('profile').get()));
+  const [tasks, habits, money, workouts, food, journal, goals, moneyGoals, people, shifts, prof] = await Promise.all(
+    ['tasks', 'habits', 'money', 'workouts', 'food', 'journal', 'goals', 'money_goals', 'people', 'shifts'].map(L).concat(db.meta('profile').get()));
 
   const now = new Date(), keys = [], prevKeys = [];
   for (let i = 6; i >= 0; i--) keys.push(ui.dayKey(ui.addDays(now, -i)));
@@ -27,6 +27,13 @@ export async function showWeek(ctx) {
   const stat = (id, title, big, sub, onclick) => ui.row({ left: icon(id), title: h('span', [h('b.num', big), ' ', title]), sub, clamp: false, chevron: !!onclick, onclick });
   const go = hash => { s.close(); location.hash = hash; };
   const rows = [];
+
+  // Work: shifts and tips
+  const sw = shifts.filter(x => x.end && inWeek(ui.dayKey(new Date(x.start)))), sp = shifts.filter(x => x.end && inPrev(ui.dayKey(new Date(x.start))));
+  if (sw.length) {
+    const tips = sw.reduce((a, x) => a + (+x.tips || 0), 0), hrs = sw.reduce((a, x) => a + (x.end - x.start) / 36e5, 0), prevTips = sp.reduce((a, x) => a + (+x.tips || 0), 0);
+    rows.push(stat('notes', 'in tips', fmt(tips), h('span', [trend(tips, prevTips, true, fmt) || '', h('span', { style: { color: 'var(--label-2)' } }, `${prevTips ? ' · ' : ''}${sw.length} shift${sw.length === 1 ? '' : 's'}, ${Math.round(hrs)} hours${hrs > .5 ? `, ${fmt(tips / hrs)}/hr` : ''}`)]), () => go('#/notes/work')));
+  }
 
   // Tasks
   const doneT = tasks.filter(t => t.doneAt && inWeek(ui.dayKey(new Date(t.doneAt)))).length, prevT = tasks.filter(t => t.doneAt && inPrev(ui.dayKey(new Date(t.doneAt)))).length;

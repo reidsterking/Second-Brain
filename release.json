@@ -1,4 +1,4 @@
 {
-  "version": "2.16.1",
-  "notes": "Polish:\n\u2022 Today shows \"On shift\" with how long you've been working. Tap it to end your shift.\n\u2022 In Notes, swipe a note to pin or delete it (with Undo).\n\u2022 Habits says \"1 day\" instead of \"1 days\"."
+  "version": "2.16.2",
+  "notes": "\u2022 Your Week now shows tips: total, shifts, hours and $/hour, compared with last week.\n\u2022 Forgot to end a shift? If one is still running after 10 hours, Brain nudges you to end it and log your tips."
 }

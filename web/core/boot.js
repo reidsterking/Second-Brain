@@ -270,6 +270,11 @@ function startWatchers() {
   widgets.enabled().then(on => { if (on) state.unsubs.push(db.col('money').watch(list => widgets.update({ money: list }), { order: null })); });
   widgets.drain();
   purgeWork(db); // phone orders in Notes → Work delete themselves after 24 hours
+  // Forgot to clock out? A nudge if a shift is still running after 10 hours.
+  state.unsubs.push(db.col('shifts').watch(list => {
+    const cur = list.find(x => !x.end);
+    notify.setSource('shift', cur && cur.start + 10 * 36e5 > Date.now() ? [{ id: 'shift.long.' + cur.id, title: 'Still on shift?', body: 'You started 10 hours ago. Tap to end your shift and log your tips.', at: cur.start + 10 * 36e5, url: '#/notes/work', thread: 'work' }] : []);
+  }, { order: null }));
   // Pickup heads-up: 5 minutes before an open order's pickup time.
   state.unsubs.push(db.col('work_orders').watch(list => {
     const now = Date.now();
