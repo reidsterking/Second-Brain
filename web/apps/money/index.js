@@ -1,7 +1,9 @@
 // Money: quick spending log with categories and a monthly budget.
 // Data: money { amount, note, kind: 'expense'|'income', day: 'YYYY-MM-DD', category?, bill? }   meta/money { budget }
 //       bills (see core/bills.js): recurring bills with reminders; Paid logs the spending.
+//       money_goals (see goals.js): pay-off and save-up goals.
 import { nextDue, daysUntil, periodKey } from '/core/bills.js';
+import { createGoals } from './goals.js';
 export const CATS = [
   ['food', 'Food & Drink', '#ff9500', /\b(lunch|dinner|breakfast|coffee|starbucks|restaurant|pizza|burger|taco|chipotle|mcdonald|bar|drinks?|beer|food|doordash|uber eats|cafe|sushi)\b/],
   ['groceries', 'Groceries', '#34c759', /\b(grocer(y|ies)|costco|walmart|target|kroger|safeway|aldi|trader joe|whole foods|heb|publix|market)\b/],
@@ -20,6 +22,7 @@ export async function mount(el, ctx) {
   const { ui, db, native } = ctx; const { h } = ui;
   const money = db.col('money'), meta = db.meta('money'), billsCol = db.col('bills');
   let bills = [];
+  const goals = createGoals({ ui, db, money, fmt, getBills: () => bills });
   let all = [], settings = await meta.get(), month = new Date(); month.setDate(1);
   // Composer: "12.50 lunch with Sam"
   const inp = h('textarea', { rows: 1, placeholder: 'Spent $12 on lunch', enterkeyhint: 'done', 'aria-label': 'Add spending' });
@@ -77,6 +80,7 @@ export async function mount(el, ctx) {
             h('button', { onclick: e => { e.stopPropagation(); markPaid(b, d); }, style: { height: '30px', padding: '0 12px', borderRadius: '15px', background: 'var(--tint)', color: '#fff', fontWeight: '600', fontSize: '.875rem' } }, 'Paid')]),
           onclick: () => editBill(b) });
       }), 'Brain reminds you the day before. Tap Paid to log it.'));
+      host.append(goals.section());
     }
     if (!items.length) { host.append(ui.empty(isNow ? 'Nothing spent yet' : 'Nothing this month', 'Type what you spent below, like “$45 gas” or “groceries 120”. Brain sorts it into a category.', 'money')); return; }
     // Category breakdown
@@ -121,8 +125,9 @@ export async function mount(el, ctx) {
     const key = periodKey(b, d);
     const id = money.addLocal({ amount: +b.amount || 0, note: b.name, kind: 'expense', day: ui.dayKey(), category: b.category || 'bills', bill: b.id });
     billsCol.update(b.id, { ['paid.' + key]: Date.now() });
+    const undoGoal = goals.onBillPaid(b, key);
     ui.haptic('success');
-    ui.toast(`${b.name} paid · ${fmt(+b.amount || 0)}`, { action: 'Undo', onAction: () => { money.remove(id); const paid = { ...(b.paid || {}) }; delete paid[key]; billsCol.update(b.id, { paid }); } });
+    ui.toast(`${b.name} paid · ${fmt(+b.amount || 0)}`, { action: 'Undo', onAction: () => { money.remove(id); undoGoal?.(); const paid = { ...(b.paid || {}) }; delete paid[key]; billsCol.update(b.id, { paid }); } });
   }
   function billsSheet() {
     const s = ui.sheet({ title: 'Bills', medium: false });
@@ -203,5 +208,6 @@ export async function mount(el, ctx) {
 
   const unsub = money.watch(list => { all = list; render(); }, { order: null });
   const unsubB = billsCol.watch(list => { bills = list; render(); billsSheet.redraw?.(); }, { order: null });
-  return { unmount: () => { unsub(); unsubB(); } };
+  const unsubG = goals.watch(render);
+  return { unmount: () => { unsub(); unsubB(); unsubG(); } };
 }

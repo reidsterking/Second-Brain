@@ -1,4 +1,4 @@
 {
-  "version": "2.8.6",
-  "notes": "Fix: pop-ups (like \"Deleted\" with Undo, or the iMessage shortcut in People) now show just below the Dynamic Island instead of hiding behind it."
+  "version": "2.9.0",
+  "notes": "New in Money: Goals.\n\n• Pay something off, like your car or a credit card, or save up for a trip or something you want.\n• See how much you've paid or saved, and how much is left.\n• Pick a Finish By date and Brain tells you how much to put in each month. Without one, it estimates when you'll finish at your current pace.\n• Link a payoff goal to a bill, and tapping Paid on that bill counts toward the goal.\n• Fix: pop-ups show below the Dynamic Island."
 }
