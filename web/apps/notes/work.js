@@ -1,6 +1,6 @@
 // Work (a tab in Notes): quick phone orders. Each order has the customer's name, an optional phone number and
 // pickup time, and what they ordered. Orders delete themselves 24 hours after you take them.
-// Data: work_orders { name, phone?, pickup?, items, done?, createdAt, expiresAt }
+// Data: work_orders { name, phone?, pickup?, items, how?: 'pickup'|'curbside', car?, total?, paid?, done?, createdAt, expiresAt }
 import { createShifts } from './shifts.js';
 export const WORK_TTL = 24 * 3600e3;
 
@@ -63,7 +63,8 @@ export function createWork(el, ctx, { tabs, back }) {
       const sorted = all.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const open = sorted.filter(o => !o.done), done = sorted.filter(o => o.done);
       const row = o => {
-        const sub = [time(o.createdAt || Date.now()), o.pickup ? 'pickup ' + o.pickup : null, firstLine(o.items) || 'No items yet'].filter(Boolean).join(' · ');
+        const sub = [time(o.createdAt || Date.now()), o.pickup ? (o.how === 'curbside' ? 'curbside ' : 'pickup ') + o.pickup : o.how === 'curbside' ? 'curbside' : null, o.how === 'curbside' && o.car ? o.car : null,
+          +o.total ? '$' + (+o.total).toFixed(2) + (o.paid ? ' paid' : ' due') : o.paid ? 'paid' : null, firstLine(o.items) || 'No items yet'].filter(Boolean).join(' · ');
         const r = ui.row({ left: ui.glyph(o.done ? '#8e8e93' : '#ff3b30', o.done ? 'check' : 'phone'), title: o.name || 'No name', sub, chevron: true, onclick: () => ctx.go(['work', o.id]) });
         if (o.done) r.querySelector('.title').style.color = 'var(--label-2)';
         return ui.swipe(r, [
@@ -90,9 +91,15 @@ export function createWork(el, ctx, { tabs, back }) {
     const name = h('input.title-input', { value: o.name || '', placeholder: 'Name', autocapitalize: 'words', autocomplete: 'off', 'aria-label': 'Customer name', enterkeyhint: 'next' });
     const phone = ui.input(o.phone || '', { type: 'tel', inputmode: 'tel', placeholder: 'Optional', right: true, autocomplete: 'off' });
     const pickup = ui.input(o.pickup || '', { placeholder: 'e.g. 6:30', right: true, autocomplete: 'off' });
+    const car = ui.input(o.car || '', { placeholder: 'e.g. silver Civic', right: true, autocomplete: 'off' });
+    const total = ui.input(o.total || '', { type: 'number', inputmode: 'decimal', placeholder: '0.00', right: true });
+    let how = o.how || 'pickup', paid = !!o.paid;
+    const carRow = ui.field('Car', car);
+    const howSeg = ui.segmented([['pickup', 'Pickup'], ['curbside', 'Curbside']], how, v => { how = v; carRow.style.display = v === 'curbside' ? '' : 'none'; save(); if (v === 'curbside') setTimeout(() => car.focus(), 50); });
+    carRow.style.display = how === 'curbside' ? '' : 'none';
     const items = h('textarea.editor', { value: o.items || '', placeholder: 'What they ordered, one item per line\n\nRoyal Red Robin, medium, no onions\nSteak fries\nLemonade', 'aria-label': 'Order' });
-    const save = ui.debounce(() => col.update(id, { name: name.value.trim(), phone: phone.value.trim(), pickup: pickup.value.trim(), items: items.value }), 400);
-    [name, phone, pickup, items].forEach(x => x.addEventListener('input', save));
+    const save = ui.debounce(() => col.update(id, { name: name.value.trim(), phone: phone.value.trim(), pickup: pickup.value.trim(), items: items.value, how, car: car.value.trim(), total: +total.value || null, paid }), 400);
+    [name, phone, pickup, items, car, total].forEach(x => x.addEventListener('input', save));
     name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); items.focus(); } });
     const stamp = h('div', { style: { color: 'var(--label-2)', fontSize: '13px', textAlign: 'center', padding: '4px' } }, `Taken at ${time(o.createdAt || Date.now())} · ${leftText(o)}`);
     // One-tap chips for the items you order most often
@@ -110,10 +117,11 @@ export function createWork(el, ctx, { tabs, back }) {
     const drawDue = () => { const at = pickupAt(pickup.value, o.createdAt || Date.now()); due.textContent = at ? `Pickup ${new Date(at).toLocaleString(undefined, { weekday: at - Date.now() > 20 * 3600e3 ? 'short' : undefined, hour: 'numeric', minute: '2-digit' })} · Brain reminds you 5 minutes before` : ''; };
     pickup.addEventListener('input', drawDue);
     drawChips(); drawDue();
-    p.content.append(stamp, name, ui.section(null, [ui.field('Phone', phone), ui.field('Pickup', pickup)]), due, chips, items);
+    const paidRow = ui.row({ title: 'Paid', right: ui.toggle(paid, v => { paid = v; save(); }) });
+    p.content.append(stamp, name, h('div', { style: { marginTop: '8px' } }, howSeg), ui.section(null, [ui.field('Phone', phone), ui.field('Pickup Time', pickup), carRow, ui.field('Total', total), paidRow]), due, chips, items);
     stopEditor = () => {
       save.flush();
-      if (!name.value.trim() && !items.value.trim() && !phone.value.trim()) col.remove(id); // discard empty orders
+      if (!name.value.trim() && !items.value.trim() && !phone.value.trim() && !car.value.trim()) col.remove(id); // discard empty orders
       else if (items.value.trim() !== (o.items || '').trim()) learn(items.value);
       stopEditor = null;
     };

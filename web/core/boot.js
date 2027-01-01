@@ -279,7 +279,7 @@ function startWatchers() {
   state.unsubs.push(db.col('work_orders').watch(list => {
     const now = Date.now();
     notify.setSource('work', list.filter(o => !o.done && o.pickup && (o.createdAt || now) > now - WORK_TTL).map(o => ({ o, at: pickupAt(o.pickup, o.createdAt || now) }))
-      .filter(x => x.at && x.at - 5 * 60e3 > now).map(({ o, at }) => ({ id: 'work.' + o.id, title: `${o.name || 'Phone order'}: pickup at ${new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`,
+      .filter(x => x.at && x.at - 5 * 60e3 > now).map(({ o, at }) => ({ id: 'work.' + o.id, title: `${o.name || 'Phone order'}: ${o.how === 'curbside' ? 'curbside' : 'pickup'} at ${new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}${o.how === 'curbside' && o.car ? ` (${o.car})` : ''}`,
         body: (o.items || '').split('\n').map(l => l.trim()).filter(Boolean).join(', ').slice(0, 140) || 'Phone order', at: at - 5 * 60e3, url: '#/notes/work/' + o.id, thread: 'work', priority: true })));
   }, { order: null }));
   // Water: today's glasses for the Water widget, and optional "time for a glass?" nudges.

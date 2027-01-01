@@ -32,7 +32,8 @@ export async function showWeek(ctx) {
   const sw = shifts.filter(x => x.end && inWeek(ui.dayKey(new Date(x.start)))), sp = shifts.filter(x => x.end && inPrev(ui.dayKey(new Date(x.start))));
   if (sw.length) {
     const tips = sw.reduce((a, x) => a + (+x.tips || 0), 0), hrs = sw.reduce((a, x) => a + (x.end - x.start) / 36e5, 0), prevTips = sp.reduce((a, x) => a + (+x.tips || 0), 0);
-    rows.push(stat('notes', 'in tips', fmt(tips), h('span', [trend(tips, prevTips, true, fmt) || '', h('span', { style: { color: 'var(--label-2)' } }, `${prevTips ? ' · ' : ''}${sw.length} shift${sw.length === 1 ? '' : 's'}, ${Math.round(hrs)} hours${hrs > .5 ? `, ${fmt(tips / hrs)}/hr` : ''}`)]), () => go('#/notes/work')));
+    if (!tips) rows.push(stat('notes', Math.round(hrs) === 1 ? 'hour worked' : 'hours worked', String(Math.round(hrs)), `${sw.length} shift${sw.length === 1 ? '' : 's'}`, () => go('#/notes/work')));
+    else rows.push(stat('notes', 'in tips', fmt(tips), h('span', [trend(tips, prevTips, true, fmt) || '', h('span', { style: { color: 'var(--label-2)' } }, `${prevTips ? ' · ' : ''}${sw.length} shift${sw.length === 1 ? '' : 's'}, ${Math.round(hrs)} hours${hrs > .5 ? `, ${fmt(tips / hrs)}/hr` : ''}`)]), () => go('#/notes/work')));
   }
 
   // Tasks
