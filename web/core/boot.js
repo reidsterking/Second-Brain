@@ -267,6 +267,12 @@ function startWatchers() {
   // Widgets (Brain app 2.3+): spending for the Safe to Spend widget, and taps or shares made while Brain was closed.
   widgets.enabled().then(on => { if (on) state.unsubs.push(db.col('money').watch(list => widgets.update({ money: list }), { order: null })); });
   widgets.drain();
+  // Water: today's glasses for the Water widget, and optional "time for a glass?" nudges.
+  state.unsubs.push(db.meta('profile').watch(p => { state.data.profile = p; widgets.update({ profile: p }); waterNotifs(); }));
+  state.unsubs.push(db.col('water').watch(list => { state.data.water = list; widgets.update({ water: list }); waterNotifs(); }, { order: null }));
+  // Don't Forget: a reminder as you leave home.
+  state.unsubs.push(db.meta('dontforget').watch(m => { state.data.dfHome = m.home || null; dontForgetNotifs(); }));
+  state.unsubs.push(db.col('dontforget').watch(list => { state.data.dfItems = list; dontForgetNotifs(); }, { order: null }));
   // Claude check-ins: badge for unread messages + pending suggestions, and a "ready" ping after each run time.
   let claudeMsgs = [], pendingSugg = 0;
   const checkinBadge = () => {
@@ -280,6 +286,34 @@ function startWatchers() {
   state.unsubs.push(db.col('nudges').watch(list => {
     notify.setSource('assistant', list.filter(n => !n.dismissed && n.fireAt > Date.now()).map(n => ({ id: 'nudge.' + n.id, title: n.title, body: n.body || '', at: n.fireAt, url: n.url || '#/assistant', thread: 'assistant' })));
   }, { order: null }));
+}
+
+// Water nudges (opt-in from Food): at 10, 12, 2, 4 and 6 today, only if you're behind pace for your goal.
+function waterNotifs() {
+  if (localStorage.getItem('brain.waterRemind') !== '1') { notify.setSource('water', []); return; }
+  const target = +state.data.profile?.waterTarget || 64, now = new Date(), items = [];
+  for (const k of [0, 1]) {
+    const day = ui.addDays(now, k), key = ui.dayKey(day);
+    const oz = k ? 0 : +(state.data.water || []).find(w => w.day === key)?.oz || 0;
+    for (const hr of [10, 12, 14, 16, 18]) {
+      const at = new Date(day); at.setHours(hr, 0, 0, 0);
+      if (at <= now) continue;
+      const pace = target * (hr - 8) / 12; // on track to finish by 8 PM
+      if (oz >= pace) continue;
+      items.push({ id: `water.${key}.${hr}`, title: 'Time for a glass of water?', body: k ? `Aim for about ${Math.round(pace)} oz by ${hr > 12 ? hr - 12 : hr} ${hr >= 12 ? 'PM' : 'AM'}.` : `You’re at ${oz} of ${target} oz today.`, at: +at, url: '#/food', thread: 'food' });
+    }
+  }
+  notify.setSource('water', items);
+}
+window.addEventListener('brain:water-remind', waterNotifs);
+/** What to grab today: items for every day plus today's weekday. */
+export function dontForgetToday(items = [], d = new Date()) { return items.filter(x => !x.days?.length || x.days.includes(d.getDay())); }
+function dontForgetNotifs() {
+  const home = state.data.dfHome, list = dontForgetToday(state.data.dfItems || []);
+  if (!home?.lat || !list.length) { notify.setSource('dontforget', []); return; }
+  const names = list.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(x => x.text);
+  const body = names.length > 4 ? names.slice(0, 4).join(', ') + ` and ${names.length - 4} more` : names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
+  notify.setSource('dontforget', [{ id: 'dontforget.leave', title: 'Don’t forget', body, leave: { lat: home.lat, lon: home.lon, radius: home.radius || 150 }, url: '#/dontforget', thread: 'dontforget', priority: true }]);
 }
 
 function paydayNotifs() {
@@ -368,7 +402,7 @@ let lastDay = ui.dayKey();
 function checkNewDay() {
   const d = ui.dayKey(); if (d === lastDay) return;
   lastDay = d;
-  habitNotifs(); morning(); journalNudge(); paydayNotifs(); widgets.update(); state.renderBrief?.();
+  habitNotifs(); morning(); journalNudge(); paydayNotifs(); waterNotifs(); dontForgetNotifs(); widgets.update(); state.renderBrief?.();
   window.dispatchEvent(new Event('brain:newday'));
   if (state.current && !document.querySelector('.sheet')) remount();
 }

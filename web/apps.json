@@ -22,6 +22,11 @@
       "color": "#007aff"
     },
     {
+      "id": "dontforget",
+      "name": "Don’t Forget",
+      "color": "#ff9500"
+    },
+    {
       "id": "calendar",
       "name": "Calendar",
       "color": "#ff3b30"

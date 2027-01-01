@@ -110,6 +110,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
             return true
         case "queue.drain": return Store.queued()
         case "queue.ack": Store.ack(p["ids"] as? [String] ?? []); return true
+        case "location.status": return Locator.shared.status
+        case "location.request": return await Locator.shared.request()
+        case "location.here": return try await Locator.shared.here()
         default: throw BridgeError("Unknown method \(method)")
         }
     }
@@ -119,7 +122,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         var expiry: Any = NSNull()
         if let d = provisioningExpiry() { expiry = d.timeIntervalSince1970 * 1000 }
         return ["shell": shellVersion,
-                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric", "vision", "contacts", "net", "snooze", "healthWrite", "intents", "widgets", "queue"],
+                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric", "vision", "contacts", "net", "snooze", "healthWrite", "intents", "widgets", "queue", "leave", "water"],
                 "ai": aiStatus(),
                 "healthAvailable": HKHealthStore.isHealthDataAvailable(),
                 "signingExpiry": expiry,
@@ -163,6 +166,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
                 dc.hour = r["hour"] as? Int; dc.minute = r["minute"] as? Int
                 if let w = r["weekday"] as? Int { dc.weekday = w }
                 trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: true)
+            } else if let l = item["leave"] as? [String: Any], let t = leaveTrigger(l, id: id) {
+                guard Locator.shared.status == "granted" else { continue }
+                trigger = t
             } else if let at = item["at"] as? Double {
                 let date = Date(timeIntervalSince1970: at / 1000)
                 guard date > Date() else { continue }

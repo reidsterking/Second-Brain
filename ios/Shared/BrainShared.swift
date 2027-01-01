@@ -9,8 +9,10 @@ struct Snapshot: Codable {
     var tasks: [TaskItem] = []
     var habits: [HabitItem] = []
     var money: MoneyItem?
+    var water: WaterItem?
     struct TaskItem: Codable, Identifiable, Hashable { var id: String; var title: String; var due: String?; var time: String?; var repeating: Bool? }
     struct HabitItem: Codable, Identifiable, Hashable { var id: String; var name: String; var done: Bool; var rest: Bool? }
+    struct WaterItem: Codable, Hashable { var oz: Double; var target: Double }
     struct MoneyItem: Codable, Hashable { var safe: Double?; var perDay: Double?; var next: String?; var spent: Double?; var left: Double? }
 }
 
@@ -58,12 +60,21 @@ enum Store {
         enqueue(["type": "task.done", "taskId": id, "day": DayKey.of()])
         if var s = snapshot() { s.tasks.removeAll { $0.id == id }; save(s) }
     }
+    static func addWater(_ oz: Double) {
+        let day = DayKey.of()
+        enqueue(["type": "water", "day": day, "oz": oz])
+        if var s = snapshot() {
+            if s.day != day { s.day = day; for i in s.habits.indices { s.habits[i].done = false }; s.water?.oz = 0 }
+            if s.water != nil { s.water!.oz = max(0, s.water!.oz + oz) }
+            save(s)
+        }
+    }
     static func setHabit(_ id: String, done: Bool) {
         let day = DayKey.of()
         enqueue(["type": "habit", "habitId": id, "day": day, "done": done])
         if var s = snapshot() {
             // A new day started since the app last wrote: nothing is done yet today.
-            if s.day != day { s.day = day; for i in s.habits.indices { s.habits[i].done = false } }
+            if s.day != day { s.day = day; for i in s.habits.indices { s.habits[i].done = false }; s.water?.oz = 0 }
             if let i = s.habits.firstIndex(where: { $0.id == id }) { s.habits[i].done = done }
             save(s)
         }

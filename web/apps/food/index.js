@@ -109,6 +109,8 @@ export async function mount(el, ctx) {
     const c = ui.input(hasGoal ? target : '', { type: 'number', inputmode: 'numeric', right: true, placeholder: '2200' });
     const pr = ui.input(pTarget || '', { type: 'number', inputmode: 'numeric', right: true, placeholder: '140' });
     const w = ui.input(wTarget, { type: 'number', inputmode: 'numeric', right: true, placeholder: '64' });
+    let wr = localStorage.getItem('brain.waterRemind') === '1';
+    const waterRow = ui.row({ title: 'Water Reminders', sub: 'A nudge at 10, 12, 2, 4 and 6 when you’re behind', right: ui.toggle(wr, v => { wr = v; }) });
     let hv = toHealth(); const healthRow = ui.row({ title: 'Save to Apple Health', sub: 'Calories, protein, carbs, fat and water', right: ui.toggle(hv, v => { hv = v; }) });
     const preset = (cal, prot) => () => { c.value = cal; pr.value = prot; ui.haptic('selection'); };
     ui.sheet({ title: 'Daily Goals', done: 'Save', onDone: async () => {
@@ -117,11 +119,12 @@ export async function mount(el, ctx) {
       wTarget = Math.round(+w.value) || 64;
       await db.meta('profile').set({ calorieTarget: cal, proteinTarget: prot || null, waterTarget: wTarget });
       localStorage.setItem('food.toHealth', hv ? '1' : '0');
+      localStorage.setItem('brain.waterRemind', wr ? '1' : '0'); window.dispatchEvent(new Event('brain:water-remind'));
       if (hv) { try { await native.health.request(); } catch {} syncHealth(); }
       target = cal; pTarget = prot || 0; hasGoal = true; render();
     } }).body.append(h('div', { style: { height: '4px' } }),
       ui.section(null, [ui.field('Calories', c), ui.field('Protein (g)', pr)], 'A common starting point is about 0.7 to 1 g of protein per pound of body weight. Adjust as you learn what works.'),
-      ui.section(null, [ui.field('Water (oz)', w)], '64 oz is eight glasses.'),
+      ui.section(null, [ui.field('Water (oz)', w), waterRow], '64 oz is eight glasses. Reminders skip times you’re already on track.'),
       ui.section(null, [healthRow], 'Other apps that read Apple Health, like fitness trackers, will see what you eat. Needs the latest Brain app on your iPhone.'),
       ui.section('Start From', [ui.row({ title: 'Lose weight', detail: '1,800 cal', onclick: preset(1800, 140) }), ui.row({ title: 'Maintain', detail: '2,200 cal', onclick: preset(2200, 130) }), ui.row({ title: 'Build muscle', detail: '2,700 cal', onclick: preset(2700, 170) })]));
   }

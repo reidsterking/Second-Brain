@@ -39,7 +39,8 @@ function snapshot() {
     const r = meta.pay ? safeToSpend({ pay: meta.pay, money: data.money, bills: data.bills || [], goals: data.goals || [] }) : null;
     if (r) Object.assign(money, { safe: Math.round(r.safe * 100) / 100, perDay: Math.round(r.perDay * 100) / 100, next: ui.dayKey(r.next) });
   }
-  return { day: today, tasks, habits, money };
+  const water = data.profile ? { oz: +(data.water || []).find(w => w.day === today)?.oz || 0, target: +data.profile.waterTarget || 64 } : null;
+  return { day: today, tasks, habits, money, water };
 }
 
 async function push() {
@@ -71,6 +72,14 @@ async function apply(it) {
   if (it.type === 'inbox') { if (text) db.col('inbox').set(it.id, { text, createdAt: it.at || Date.now(), source: 'share' }); }
   else if (it.type === 'task') { if (text) db.col('tasks').set(it.id, { ...taskFromText(text), createdAt: it.at || Date.now(), source: 'share' }); }
   else if (it.type === 'habit') { if (it.habitId && /^\d{4}-\d{2}-\d{2}$/.test(it.day || '')) db.col('habits').update(it.habitId, { ['log.' + it.day]: !!it.done }); }
+  else if (it.type === 'water') {
+    // Each glass counts once, even if this runs again.
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(it.day || '') ? it.day : ui.dayKey();
+    const w = await db.col('water').get(day);
+    if (w?.q?.[it.id]) return;
+    const oz = Math.max(0, (+w?.oz || 0) + (+it.oz || 0));
+    if (w) db.col('water').update(day, { oz, ['q.' + it.id]: true }); else db.col('water').set(day, { day, oz, q: { [it.id]: true } });
+  }
   else if (it.type === 'task.done') {
     const t = it.taskId ? await db.col('tasks').get(it.taskId) : null;
     if (!t || t.done) return;

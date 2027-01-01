@@ -27,6 +27,8 @@ async function push() {
     ? x.repeat.weekdays.map(wd => ({ ...x, id: `${x.id}.w${wd}`, repeat: { hour: x.repeat.hour, minute: x.repeat.minute, weekday: wd } })) : [x]);
   const once = all.filter(x => !x.repeat && x.at > now).map(x => x.priority ? x : { ...x, at: quiet(x.at) })
     .sort((a, b) => a.at - b.at).slice(0, Math.max(0, 58 - repeating.length));
-  try { await notifications.sync([...repeating, ...once]); } catch (e) { console.warn('notify.sync', e); }
+  // Leave-home reminders (Don't Forget) stay scheduled, like repeating ones.
+  const leave = all.filter(x => x.leave);
+  try { await notifications.sync([...leave, ...repeating, ...once.slice(0, Math.max(0, once.length - leave.length))]); } catch (e) { console.warn('notify.sync', e); }
 }
 export const flush = () => { clearTimeout(timer); return push(); };

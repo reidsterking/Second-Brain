@@ -1,4 +1,4 @@
 {
-  "version": "2.11.0",
-  "notes": "Getting ready for widgets and Share to Brain.\n\nThese need the new version of the Brain app from your Mac. Once it's installed:\n• Home Screen and Lock Screen widgets for Today, Habits and Safe to Spend. Check off tasks and habits right from the widget.\n• Share to Brain: send a link, text or photo from any app into your Inbox or Tasks.\n\nUntil then, nothing changes."
+  "version": "2.12.0",
+  "notes": "New: Don't Forget, and more water tracking.\n\n• Don't Forget is a new app on your Home Screen. List what you need when you leave (keys, wallet, \"gym bag on Mondays\"), set your home once, and your iPhone reminds you as you walk out the door. Brain saves only where home is and never tracks where you go.\n• Water shows on Today with a quick + Glass button.\n• Water reminders (turn them on in Food → Daily Goals) nudge you at 10, 12, 2, 4 and 6, but only when you're behind.\n• New Water widget: tap to add a glass.\n• The Home Screen and Lock Screen widgets and Share to Brain are now on your iPhone."
 }

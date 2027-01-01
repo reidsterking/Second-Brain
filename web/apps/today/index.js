@@ -11,7 +11,7 @@ export async function mount(el, ctx) {
   const today = ui.dayKey();
   const prof = await db.meta('profile').get();
   const p = ui.page(el, { title: 'Today', subtitle: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) });
-  const slots = { rings: h('div'), week: h('div'), soon: h('div'), next: h('div'), habits: h('div'), food: h('div'), journal: h('div'), goals: h('div'), weekEnd: h('div') };
+  const slots = { rings: h('div'), week: h('div'), soon: h('div'), next: h('div'), habits: h('div'), food: h('div'), water: h('div'), journal: h('div'), goals: h('div'), weekEnd: h('div') };
   p.content.append(...Object.values(slots));
   const unsubs = [], data = { tasks: [], habits: [], food: [] };
   const open = hash => { location.hash = hash; };
@@ -76,6 +76,18 @@ export async function mount(el, ctx) {
         h('div.progress', { style: { margin: '12px 0' } }, h('i', { style: { width: Math.min(100, sum('cal') / target * 100) + '%', background: 'var(--teal)' } })),
         h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', fontSize: '.875rem', color: 'var(--label-2)' } },
           [['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].map(([l, k]) => h('div', [h('b.num', { style: { color: 'var(--label)', fontSize: '1.0625rem' } }, sum(k) + 'g'), h('div', l)])))])]));
+  }, { order: null }));
+
+  // Water: today's glasses, with a quick +1
+  const wTarget = prof.waterTarget || 64;
+  unsubs.push(db.col('water').watch(list => {
+    const oz = +list.find(w => w.day === today)?.oz || 0;
+    slots.water.innerHTML = '';
+    const plus = h('button', { 'aria-label': 'Add a glass of water', onclick: e => { e.stopPropagation(); db.col('water').set(today, { day: today, oz: oz + 8 }); ui.haptic('light'); }, style: { height: '30px', padding: '0 12px', borderRadius: '15px', background: 'var(--blue)', color: '#fff', fontWeight: '600', fontSize: '.875rem' } }, '+ Glass');
+    const r = ui.row({ left: ui.glyph('#32ade6', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5s6 6.4 6 10.6a6 6 0 0 1-12 0C6 9.9 12 3.5 12 3.5z"/></svg>'),
+      title: 'Water', sub: `${oz} of ${wTarget} oz${oz >= wTarget ? ' · goal reached' : ''}`, right: plus, onclick: () => open('#/food') });
+    r.querySelector('.main').append(h('div.progress', { style: { marginTop: '8px' } }, h('i', { style: { width: Math.min(100, oz / wTarget * 100) + '%', background: '#32ade6' } })));
+    slots.water.append(ui.section(null, [r]));
   }, { order: null }));
 
   db.col('journal').get(today).then(e => {

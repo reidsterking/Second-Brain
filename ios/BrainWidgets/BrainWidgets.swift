@@ -22,21 +22,22 @@ struct Provider: TimelineProvider {
 extension Snapshot {
     static let sample = Snapshot(day: DayKey.of(), tasks: [.init(id: "1", title: "Call mom", due: DayKey.of(), time: "5:00 PM"), .init(id: "2", title: "Pay rent", due: DayKey.of())],
                                  habits: [.init(id: "a", name: "Read", done: true), .init(id: "b", name: "Walk", done: false), .init(id: "c", name: "Floss", done: false)],
-                                 money: .init(safe: 412, perDay: 45.8, next: DayKey.of(Date().addingTimeInterval(9 * 86400)), spent: 1280, left: 520))
+                                 money: .init(safe: 412, perDay: 45.8, next: DayKey.of(Date().addingTimeInterval(9 * 86400)), spent: 1280, left: 520), water: .init(oz: 24, target: 64))
 }
 
 /// What the entry's day actually looks like (the snapshot may be from yesterday).
 struct Day {
-    let key: String, tasks: [Snapshot.TaskItem], habits: [Snapshot.HabitItem], money: Snapshot.MoneyItem?, empty: Bool
+    let key: String, tasks: [Snapshot.TaskItem], habits: [Snapshot.HabitItem], money: Snapshot.MoneyItem?, water: Snapshot.WaterItem?, empty: Bool
     init(_ e: Entry) {
         key = DayKey.of(e.date)
-        guard let s = e.snap else { tasks = []; habits = []; money = nil; empty = true; return }
+        guard let s = e.snap else { tasks = []; habits = []; money = nil; water = nil; empty = true; return }
         empty = false
         let k = key
         tasks = s.tasks.filter { ($0.due ?? "9") <= k }
         let stale = s.day != k
         habits = s.habits.map { var h = $0; if stale { h.done = false; h.rest = false }; return h }.filter { $0.rest != true }
         money = s.money
+        water = s.water.map { var w = $0; if stale { w.oz = 0 }; return w }
     }
     var habitsDone: Int { habits.filter(\.done).count }
     func overdue(_ t: Snapshot.TaskItem) -> Bool { t.repeating != true && (t.due ?? key) < key }
@@ -59,6 +60,15 @@ struct ToggleHabitIntent: AppIntent {
     init() {}
     init(_ id: String, done: Bool) { habitId = id; self.done = done }
     func perform() async throws -> some IntentResult { Store.setHabit(habitId, done: done); return .result() }
+}
+
+struct AddWaterIntent: AppIntent {
+    static let title: LocalizedStringResource = "Add a Glass of Water"
+    static let isDiscoverable = false
+    @Parameter(title: "Ounces") var oz: Int
+    init() {}
+    init(_ oz: Int) { self.oz = oz }
+    func perform() async throws -> some IntentResult { Store.addWater(Double(oz)); return .result() }
 }
 
 // MARK: Look
@@ -274,6 +284,47 @@ struct MoneyWidget: Widget {
     }
 }
 
+// MARK: Water widget: one tap adds a glass (8 oz)
+let waterBlue = Color(red: 0.2, green: 0.67, blue: 0.98)
+struct WaterView: View {
+    @Environment(\.widgetFamily) var family
+    let e: Entry
+    var body: some View {
+        let d = Day(e), w = d.water ?? .init(oz: 0, target: 64)
+        let pct = min(1, w.target > 0 ? w.oz / w.target : 0)
+        Group {
+            if d.empty { OpenBrain() }
+            else if family == .accessoryCircular {
+                Gauge(value: pct) { Image(systemName: "drop.fill") } currentValueLabel: { Text("\(Int(w.oz))") }.gaugeStyle(.accessoryCircularCapacity)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack { Text("Water").font(.system(size: 15, weight: .bold)).foregroundStyle(waterBlue); Spacer(); Image(systemName: "drop.fill").foregroundStyle(waterBlue) }
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text("\(Int(w.oz))").font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+                        Text("of \(Int(w.target)) oz").font(.system(size: 13)).foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: pct).tint(waterBlue)
+                    Spacer(minLength: 0)
+                    Button(intent: AddWaterIntent(8)) {
+                        Label(w.oz >= w.target ? "Goal reached · add" : "Add a glass", systemImage: "plus").font(.system(size: 13, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 32).background(waterBlue, in: Capsule()).foregroundStyle(.white)
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+        .widgetURL(link("#/food"))
+        .containerBackground(for: .widget) { bg }
+    }
+}
+struct WaterWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "water", provider: Provider()) { WaterView(e: $0) }
+            .configurationDisplayName("Water")
+            .description("Tap to add a glass of water.")
+            .supportedFamilies([.systemSmall, .accessoryCircular])
+    }
+}
+
 @main struct BrainWidgets: WidgetBundle {
-    var body: some Widget { TodayWidget(); HabitsWidget(); MoneyWidget() }
+    var body: some Widget { TodayWidget(); HabitsWidget(); MoneyWidget(); WaterWidget() }
 }
