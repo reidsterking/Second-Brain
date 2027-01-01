@@ -168,5 +168,5 @@ export function createGoals({ ui, db, money, getBills }) {
   // Open one goal (from the Goals app). Waits for the first snapshot if needed.
   function open(id) { if (goals.some(g => g.id === id)) detail(id); else pendingOpen = id; }
   function watch(cb) { return col.watch(list => { goals = list; cb(); openDraw?.(); if (pendingOpen && goals.some(g => g.id === pendingOpen)) { const id = pendingOpen; pendingOpen = null; detail(id); } }, { order: null }); }
-  return { section, watch, onBillPaid, open };
+  return { section, watch, onBillPaid, open, list: () => goals };
 }

@@ -1,9 +1,10 @@
 // Money: quick spending log with categories and a monthly budget.
 // Data: money { amount, note, kind: 'expense'|'income', day: 'YYYY-MM-DD', category?, bill? }   meta/money { budget }
 //       bills (see core/bills.js): recurring bills with reminders; Paid logs the spending.
-//       money_goals (see goals.js): pay-off and save-up goals.
+//       money_goals (see goals.js): pay-off and save-up goals.   meta/money.pay: payday (see core/payday.js).
 import { nextDue, daysUntil, periodKey } from '/core/bills.js';
 import { createGoals } from './goals.js';
+import { safeToSpend } from '/core/payday.js';
 export const CATS = [
   ['food', 'Food & Drink', '#ff9500', /\b(lunch|dinner|breakfast|coffee|starbucks|restaurant|pizza|burger|taco|chipotle|mcdonald|bar|drinks?|beer|food|doordash|uber eats|cafe|sushi)\b/],
   ['groceries', 'Groceries', '#34c759', /\b(grocer(y|ies)|costco|walmart|target|kroger|safeway|aldi|trader joe|whole foods|heb|publix|market)\b/],
@@ -57,6 +58,7 @@ export async function mount(el, ctx) {
       h('button.nav-btn.glass.icon-only', { 'aria-label': 'Previous month', onclick: () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render(); }, html: ui.icons.back }),
       h('div', { style: { fontWeight: '600' } }, month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
       h('button.nav-btn.glass.icon-only', { 'aria-label': 'Next month', disabled: isNow, style: { transform: 'scaleX(-1)', opacity: isNow ? '.35' : '1' }, onclick: () => { if (!isNow) { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); render(); } }, html: ui.icons.back })]));
+    if (isNow) host.append(safeCard());
     host.append(h('div.section', h('div.card', [
       h('div', { style: { fontSize: '.8125rem', color: 'var(--label-2)', fontWeight: '600', textTransform: 'uppercase' } }, 'Spent'),
       h('div.num', { style: { font: '700 2.5rem/1.1 var(--rounded)', margin: '4px 0 2px', color: over ? 'var(--red)' : 'var(--label)' } }, fmt(spent)),
@@ -107,6 +109,58 @@ export async function mount(el, ctx) {
       })));
     });
     host.append(h('div', { style: { height: '90px' } }));
+  }
+
+  /* ---------- Payday: what's safe to spend until the next paycheck ---------- */
+  const shortDay = d => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  function safeCard() {
+    const r = safeToSpend({ pay: settings.pay, money: all, bills, goals: goals.list() });
+    if (!r) return h('div.section', h('button.card', { onclick: paySheet, style: { width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px' } }, [
+      h('span', { 'aria-hidden': 'true', html: ui.icons.calendar, style: { width: '30px', height: '30px', borderRadius: '8px', background: 'var(--green)', color: '#fff', flex: 'none', display: 'grid', placeItems: 'center', padding: '6px' } }),
+      h('div', { style: { flex: '1' } }, [h('div', { style: { fontWeight: '600' } }, 'Add Your Payday'), h('div', { style: { color: 'var(--label-2)', fontSize: '.875rem' } }, 'See what’s safe to spend until your next paycheck.')]),
+      h('span', { html: ui.icons.chev, style: { color: 'var(--label-3)', display: 'inline-flex' } })]));
+    const neg = r.safe < 0;
+    return h('div.section', h('button.card', { onclick: () => safeDetail(r), style: { width: '100%', textAlign: 'left', display: 'block' } }, [
+      h('div', { style: { fontSize: '.8125rem', color: 'var(--label-2)', fontWeight: '600', textTransform: 'uppercase' } }, 'Safe to Spend'),
+      h('div.num', { style: { font: '700 2.5rem/1.1 var(--rounded)', margin: '4px 0 2px', color: neg ? 'var(--red)' : 'var(--green)' } }, (neg ? '−' : '') + fmt(Math.abs(r.safe))),
+      h('div', { style: { color: 'var(--label-2)', fontSize: '.9375rem' } }, neg ? `${fmt(-r.safe)} short before payday ${shortDay(r.next)}` : `${fmt(r.perDay)} a day until payday ${shortDay(r.next)}`),
+      h('div', { style: { color: 'var(--label-3)', fontSize: '.8125rem', marginTop: '6px' } }, `After ${[r.billsDue.length ? `${r.billsDue.length} bill${r.billsDue.length > 1 ? 's' : ''}` : null, r.goalsDue.length ? `${r.goalsDue.length} goal${r.goalsDue.length > 1 ? 's' : ''}` : null, 'what you’ve spent'].filter(Boolean).join(', ')}`)]));
+  }
+  function safeDetail(r) {
+    const s = ui.sheet({ title: 'Safe to Spend' });
+    const line = (title, amt, sub) => ui.row({ title, sub, right: h('span.num', { style: { fontWeight: '600' } }, amt) });
+    s.body.append(
+      ui.section(`Since payday ${shortDay(r.last)}`, [
+        line('Paycheck', fmt(r.paycheck)),
+        line('Spent so far', '−' + fmt(r.spent)),
+        ...r.billsDue.map(b => line(b.name, '−' + fmt(b.amount), b.day < ui.dayKey() ? 'Overdue since ' + ui.parseDay(b.day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Bill due ' + ui.relDay(b.day))),
+        ...r.goalsDue.map(g => line(g.name, g.amount ? '−' + fmt(g.amount) : 'Done', g.amount ? `Goal · ${fmt(g.share)} this paycheck` : `Goal · ${fmt(g.share)} put in`)),
+        ui.row({ title: h('b', 'Safe to spend'), right: h('span.num', { style: { fontWeight: '700', color: r.safe < 0 ? 'var(--red)' : 'var(--green)' } }, (r.safe < 0 ? '−' : '') + fmt(Math.abs(r.safe))) })],
+        `Goals with a Finish By date set aside their share of each paycheck. Next payday is ${r.next.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}.`),
+      ui.section(null, [ui.row({ title: 'Payday Settings', chevron: true, onclick: () => { s.close(); setTimeout(paySheet, 300); } })]));
+  }
+  function paySheet() {
+    const pay = settings.pay || {};
+    const amt = ui.input(pay.amount || '', { type: 'number', inputmode: 'decimal', step: '0.01', right: true, placeholder: '0' });
+    const every = h('select', { 'aria-label': 'How often' }, [['2weeks', 'Every 2 Weeks'], ['week', 'Every Week'], ['semimonth', 'Twice a Month'], ['month', 'Once a Month']].map(([v, l]) => h('option', { value: v }, l))); every.value = pay.every || '2weeks';
+    const anchor = h('input.inline.right', { type: 'date', value: pay.anchor || ui.dayKey(), 'aria-label': 'A recent payday' });
+    const dayOpts = () => Array.from({ length: 31 }, (_, i) => h('option', { value: i + 1 }, i + 1 === 31 ? 'Last day' : String(i + 1)));
+    const d1 = h('select', { 'aria-label': 'First payday' }, dayOpts()), d2 = h('select', { 'aria-label': 'Second payday' }, dayOpts()), dm = h('select', { 'aria-label': 'Payday' }, dayOpts());
+    d1.value = pay.days?.[0] || 1; d2.value = pay.days?.[1] || 15; dm.value = pay.day || 1;
+    const rA = ui.field('A Recent Payday', anchor), r1 = ui.field('First Payday', d1), r2 = ui.field('Second Payday', d2), rM = ui.field('Payday', dm);
+    const sync = () => { const v = every.value; rA.style.display = v === 'week' || v === '2weeks' ? '' : 'none'; r1.style.display = r2.style.display = v === 'semimonth' ? '' : 'none'; rM.style.display = v === 'month' ? '' : 'none'; };
+    every.onchange = sync;
+    const s = ui.sheet({ title: 'Payday', done: 'Save', onDone: () => {
+      const a = Math.round((+amt.value || 0) * 100) / 100;
+      if (!(a > 0)) { ui.toast('Enter your take-home pay', { icon: 'info', color: 'var(--orange)' }); return false; }
+      const p = { every: every.value, amount: a, anchor: anchor.value || ui.dayKey(), days: [+d1.value, +d2.value].sort((x, y) => x - y), day: +dm.value };
+      settings = { ...settings, pay: p }; meta.set({ pay: p }); render();
+      window.dispatchEvent(new Event('brain:payday'));
+    } });
+    s.body.append(ui.section(null, [ui.field('Take-Home Pay', amt)], 'What lands in your account each paycheck, after taxes.'),
+      ui.section('Schedule', [ui.field('How Often', every), rA, r1, r2, rM], 'Brain reminds you on payday and shows what’s safe to spend until the next one.'),
+      settings.pay ? h('div.section', h('button.btn.destructive', { onclick: () => { s.close(); const { pay: _p, ...rest } = settings; settings = rest; meta.set({ pay: null }); render(); window.dispatchEvent(new Event('brain:payday')); } }, 'Turn Off Payday')) : null);
+    sync();
   }
 
   function edit(x) {

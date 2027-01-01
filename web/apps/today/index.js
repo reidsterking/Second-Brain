@@ -4,13 +4,14 @@ import { describeAt } from '/core/when.js';
 import { habitDoneToday, goalPct, completeTask } from '/core/progress.js';
 import { nextDue, daysUntil } from '/core/bills.js';
 import { nextBirthday } from '/apps/people/index.js';
+import { showWeek } from './week.js';
 
 export async function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
   const today = ui.dayKey();
   const prof = await db.meta('profile').get();
   const p = ui.page(el, { title: 'Today', subtitle: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) });
-  const slots = { rings: h('div'), soon: h('div'), next: h('div'), habits: h('div'), food: h('div'), journal: h('div'), goals: h('div') };
+  const slots = { rings: h('div'), week: h('div'), soon: h('div'), next: h('div'), habits: h('div'), food: h('div'), journal: h('div'), goals: h('div'), weekEnd: h('div') };
   p.content.append(...Object.values(slots));
   const unsubs = [], data = { tasks: [], habits: [], food: [] };
   const open = hash => { location.hash = hash; };
@@ -101,5 +102,10 @@ export async function mount(el, ctx) {
     if (rows.length) slots.soon.append(ui.section('Coming Up', rows, null, { big: true }));
   });
 
-  return { unmount: () => unsubs.forEach(u => u()) };
+  // Your Week: up top on Sunday and Monday, at the bottom the rest of the week.
+  const dow = new Date().getDay();
+  slots[dow === 0 || dow === 1 ? 'week' : 'weekEnd'].append(ui.section(null, [ui.row({ left: ui.glyph('#ff9500', 'calendar'), title: 'Your Week', sub: dow === 0 || dow === 1 ? 'See how the last 7 days went.' : 'The last 7 days at a glance.', chevron: true, onclick: () => showWeek(ctx) })]));
+  const route = path => { if (path[0] === 'week') showWeek(ctx); };
+  route(ctx.path || []);
+  return { route, unmount: () => unsubs.forEach(u => u()) };
 }

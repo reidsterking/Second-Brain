@@ -1,4 +1,4 @@
 {
-  "version": "2.9.1",
-  "notes": "Your Money goals now show in the Goals app too, under Money, with their progress. Finished ones move to Achieved. Tap one to open it in Money and add a payment."
+  "version": "2.10.0",
+  "notes": "Two new things.\n\n• Payday in Money: add your take-home pay and when you get paid. Money then shows what's safe to spend until your next paycheck, after bills due before then and what your goals need. Tap it to see the math. On payday you'll get a reminder with how much to put toward each goal.\n• Your Week: a recap of the last 7 days, with tasks done, habits, spending, workouts, food, journal and goal progress, each compared with the week before. Find it in Today, or from the reminder every Sunday at 5 PM."
 }

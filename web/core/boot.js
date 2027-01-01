@@ -1,5 +1,6 @@
 // Boot: lock screen -> home screen (springboard) -> apps. Hash routes: #/<app>/<sub...>
 import { nextDue, daysUntil, money as fmtMoney } from '/core/bills.js';
+import { nextPaydays, safeToSpend } from '/core/payday.js';
 import { promptFor } from '/core/prompts.js';
 import { parseWhen } from '/core/when.js';
 import { weekMet, completeTask, bdayIn } from '/core/progress.js';
@@ -221,6 +222,8 @@ function startWatchers() {
   state.unsubs.push(db.col('inbox').watch(list => setBadge('inbox', list.filter(x => !x.filed).length), { order: null }));
   // Journal: a nightly question (opt-in), skipped on nights you already wrote.
   state.unsubs.push(db.col('journal').watch(list => { state.data.journalDays = new Set(list.map(e => e.day)); journalNudge(); }, { order: null }));
+  // Your Week: a recap every Sunday at 5 PM.
+  notify.setSource('week', localStorage.getItem('brain.notify.week') === '0' ? [] : [{ id: 'week.recap', title: 'Your week', body: 'Tasks, habits, spending and workouts from the last 7 days.', repeat: { hour: 17, minute: 0, weekday: 1 }, url: '#/today/week', thread: 'today' }]);
   // Goals: a weekly review on Sunday evening while you have active goals.
   state.unsubs.push(db.col('goals').watch(list => {
     const active = list.filter(g => (g.status || 'active') === 'active').length;
@@ -256,8 +259,11 @@ function startWatchers() {
       items.push({ id: `bill.${b.id}.eve`, title: `${b.name} is due tomorrow`, body: `${fmtMoney(b.amount)}. Tap Paid in Money once it’s done.`, at: +eve, url: '#/money', thread: 'money' });
       items.push({ id: `bill.${b.id}`, title: `${b.name} is due today`, body: fmtMoney(b.amount), at: +d, url: '#/money', thread: 'money' });
     }
-    notify.setSource('money', items); morning();
+    notify.setSource('money', items); morning(); paydayNotifs();
   }, { order: null }));
+  // Payday: a 9 AM note on payday with what's safe to spend and what to put toward goals.
+  state.unsubs.push(db.meta('money').watch(m => { state.data.pay = m.pay || null; paydayNotifs(); }));
+  state.unsubs.push(db.col('money_goals').watch(list => { state.data.moneyGoals = list; paydayNotifs(); }, { order: null }));
   // Claude check-ins: badge for unread messages + pending suggestions, and a "ready" ping after each run time.
   let claudeMsgs = [], pendingSugg = 0;
   const checkinBadge = () => {
@@ -272,6 +278,20 @@ function startWatchers() {
     notify.setSource('assistant', list.filter(n => !n.dismissed && n.fireAt > Date.now()).map(n => ({ id: 'nudge.' + n.id, title: n.title, body: n.body || '', at: n.fireAt, url: n.url || '#/assistant', thread: 'assistant' })));
   }, { order: null }));
 }
+
+function paydayNotifs() {
+  const pay = state.data.pay;
+  if (!pay?.every || !(+pay.amount > 0)) { notify.setSource('payday', []); return; }
+  const items = nextPaydays(pay, 2).map(d => {
+    const at = new Date(d); at.setHours(9, 0, 0, 0);
+    const r = safeToSpend({ pay, money: [], bills: state.data.bills || [], goals: state.data.moneyGoals || [], from: at, forecast: true });
+    const gs = (r?.goalsDue || []).filter(g => g.amount >= 1).map(g => `${fmtMoney(Math.round(g.amount))} to ${g.name}`);
+    const body = r ? `About ${fmtMoney(Math.round(r.safe))} safe to spend until ${r.next.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}${r.billsDue.length ? ' after bills' : ''}.${gs.length ? ' Put ' + gs.join(', ') + '.' : ''}` : 'Open Money to see what’s safe to spend.';
+    return { id: `payday.${ui.dayKey(d)}`, title: 'It’s payday', body, at: +at, url: '#/money', thread: 'money' };
+  });
+  notify.setSource('payday', items);
+}
+window.addEventListener('brain:payday', () => db.meta('money').get().then(m => { state.data.pay = m.pay || null; paydayNotifs(); }));
 
 /* Morning summary: one notification each morning, written from what's due that day. */
 function morning() {
@@ -345,7 +365,7 @@ let lastDay = ui.dayKey();
 function checkNewDay() {
   const d = ui.dayKey(); if (d === lastDay) return;
   lastDay = d;
-  habitNotifs(); morning(); journalNudge(); state.renderBrief?.();
+  habitNotifs(); morning(); journalNudge(); paydayNotifs(); state.renderBrief?.();
   window.dispatchEvent(new Event('brain:newday'));
   if (state.current && !document.querySelector('.sheet')) remount();
 }
