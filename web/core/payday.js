@@ -61,17 +61,27 @@ export function safeToSpend({ pay, money = [], bills = [], goals = [], from = ne
       const d = nextDue(sim, today);
       if (!d || midnight(d) >= w.next) break;
       // A future payday (reminders): bills due before it will have been paid already.
-      if (!forecast || midnight(d) >= today) billsDue.push({ name: b.name, amount: +b.amount || 0, day: key(d) });
+      if (!forecast || midnight(d) >= today) billsDue.push({ id: b.id, name: b.name, amount: +b.amount || 0, day: key(d) });
       sim.paid[periodKey(sim, d)] = 1;
     }
   }
+  const inWindow = x => (x.day || '') >= lastK && (x.day || '') <= key(today);
+  // Money moved into savings since payday isn't spending, but it isn't free to spend either.
+  // (Entries also logged as spending are already in `spent`.)
+  const setAside = goals.filter(g => g.kind === 'save').map(g => {
+    const put = (g.log || []).filter(inWindow).reduce((s, x) => s + (+x.amount || 0), 0);
+    const asSpend = money.filter(x => x.goal === g.id && x.kind !== 'income' && inWindow(x)).reduce((s, x) => s + (+x.amount || 0), 0);
+    return { id: g.id, name: g.name, amount: Math.max(0, put - asSpend) };
+  }).filter(x => x.amount > 0.005);
   const goalsDue = goals.map(g => {
     const share = goalShare(g, periodDays, w.last);
     const put = (g.log || []).filter(x => (x.day || '') >= lastK).reduce((s, x) => s + (+x.amount || 0), 0);
-    return { id: g.id, name: g.name, share, amount: Math.max(0, share - put) };
+    // A payoff goal's linked bill is already counted in bills: it covers that much of the goal's share.
+    const viaBill = g.kind === 'payoff' && g.bill ? billsDue.filter(b => b.id === g.bill).reduce((s, b) => s + b.amount, 0) : 0;
+    return { id: g.id, name: g.name, share, viaBill, amount: Math.max(0, share - put - viaBill) };
   }).filter(x => x.share > 0);
-  const billsT = billsDue.reduce((s, x) => s + x.amount, 0), goalsT = goalsDue.reduce((s, x) => s + x.amount, 0);
-  const safe = +pay.amount - spent - billsT - goalsT;
+  const billsT = billsDue.reduce((s, x) => s + x.amount, 0), goalsT = goalsDue.reduce((s, x) => s + x.amount, 0), asideT = setAside.reduce((s, x) => s + x.amount, 0);
+  const safe = +pay.amount - spent - billsT - goalsT - asideT;
   const daysLeft = Math.max(1, Math.round((w.next - today) / 864e5));
-  return { ...w, periodDays, daysLeft, paycheck: +pay.amount, spent, billsDue, billsT, goalsDue, goalsT, safe, perDay: safe / daysLeft };
+  return { ...w, periodDays, daysLeft, paycheck: +pay.amount, spent, billsDue, billsT, goalsDue, goalsT, setAside, asideT, safe, perDay: safe / daysLeft };
 }

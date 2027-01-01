@@ -106,6 +106,5 @@ export async function mount(el, ctx) {
   const dow = new Date().getDay();
   slots[dow === 0 || dow === 1 ? 'week' : 'weekEnd'].append(ui.section(null, [ui.row({ left: ui.glyph('#ff9500', 'calendar'), title: 'Your Week', sub: dow === 0 || dow === 1 ? 'See how the last 7 days went.' : 'The last 7 days at a glance.', chevron: true, onclick: () => showWeek(ctx) })]));
   const route = path => { if (path[0] === 'week') showWeek(ctx); };
-  route(ctx.path || []);
   return { route, unmount: () => unsubs.forEach(u => u()) };
 }

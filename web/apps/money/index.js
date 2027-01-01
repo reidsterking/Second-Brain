@@ -134,7 +134,8 @@ export async function mount(el, ctx) {
         line('Paycheck', fmt(r.paycheck)),
         line('Spent so far', '−' + fmt(r.spent)),
         ...r.billsDue.map(b => line(b.name, '−' + fmt(b.amount), b.day < ui.dayKey() ? 'Overdue since ' + ui.parseDay(b.day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Bill due ' + ui.relDay(b.day))),
-        ...r.goalsDue.map(g => line(g.name, g.amount ? '−' + fmt(g.amount) : 'Done', g.amount ? `Goal · ${fmt(g.share)} this paycheck` : `Goal · ${fmt(g.share)} put in`)),
+        ...r.setAside.map(g => line(g.name, '−' + fmt(g.amount), 'Set aside since payday')),
+        ...r.goalsDue.map(g => line(g.name, g.amount ? '−' + fmt(g.amount) : 'Done', g.amount ? `Goal · ${fmt(g.share)} this paycheck${g.viaBill ? ', part of it the bill' : ''}` : `Goal · ${fmt(g.share)} covered`)),
         ui.row({ title: h('b', 'Safe to spend'), right: h('span.num', { style: { fontWeight: '700', color: r.safe < 0 ? 'var(--red)' : 'var(--green)' } }, (r.safe < 0 ? '−' : '') + fmt(Math.abs(r.safe))) })],
         `Goals with a Finish By date set aside their share of each paycheck. Next payday is ${r.next.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}.`),
       ui.section(null, [ui.row({ title: 'Payday Settings', chevron: true, onclick: () => { s.close(); setTimeout(paySheet, 300); } })]));
@@ -263,8 +264,7 @@ export async function mount(el, ctx) {
   const unsub = money.watch(list => { all = list; render(); }, { order: null });
   const unsubB = billsCol.watch(list => { bills = list; render(); billsSheet.redraw?.(); }, { order: null });
   const unsubG = goals.watch(render);
-  // #/money/goal/<id> opens that goal (the Goals app links here).
+  // #/money/goal/<id> opens that goal (the Goals app links here). Boot calls route after mount.
   const route = path => { if (path[0] === 'goal' && path[1]) goals.open(path[1]); };
-  route(ctx.path || []);
   return { route, unmount: () => { unsub(); unsubB(); unsubG(); } };
 }
