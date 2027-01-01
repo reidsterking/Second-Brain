@@ -232,11 +232,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .switch:active::after { width: 32px; }
 .switch.on { background: var(--green); } .switch.on::after { transform: translateX(20px); }
 .switch.on:active::after { transform: translateX(15px); }
-.segmented { display: flex; background: var(--segment-track); border-radius: 10px; padding: 2px; margin: 0 16px 18px; position: relative; }
-.segmented .seg-thumb { position: absolute; top: 2px; bottom: 2px; border-radius: 8px; background: var(--segment-selected);
-  box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04); transition: transform .3s var(--ease), width .3s var(--ease); }
-.segmented button { flex: 1; min-height: 32px; padding: 6px 8px; font-size: .9375rem; font-weight: 500; border-radius: 8px; position: relative; z-index: 1; transition: opacity .2s; }
+.segmented { display: flex; background: var(--segment-track); border-radius: 10px; padding: 2px; margin: 0 16px 18px; position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.segmented .seg-thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; border-radius: 8px; background: var(--segment-selected);
+  box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04); transition: transform .3s var(--ease), width .3s var(--ease), scale .2s var(--ease); }
+.segmented.dragging .seg-thumb { transition: scale .2s var(--ease); scale: .96; }
+.segmented button { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 32px; padding: 6px 4px; font-size: .9375rem; font-weight: 500; border-radius: 8px; position: relative; z-index: 1; transition: opacity .2s; }
 .segmented button:active { opacity: .6; }
+.segmented.dragging button:active { opacity: 1; }
+.segmented button[aria-selected="true"] { font-weight: 600; }
+.segmented.many button { font-size: .8125rem; padding: 6px 1px; letter-spacing: -.01em; text-overflow: clip; }
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 16px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; height: 36px; padding: 0 14px; border-radius: 18px; background: var(--bg-cell); font-size: .9375rem; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; transition: transform .15s; }

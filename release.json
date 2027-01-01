@@ -1,4 +1,4 @@
 {
-  "version": "2.14.1",
-  "notes": "Fix: the What's New button on the update banner is no longer cut off. Longer pop-up messages now wrap onto a second line instead of being cut off at the edge."
+  "version": "2.14.2",
+  "notes": "Smoother tabs: the highlight in tab switchers (like Today / Upcoming / All in Reminders) now sits exactly under the tab you picked. You can also slide it with your finger, and it snaps into place, or just tap like before."
 }

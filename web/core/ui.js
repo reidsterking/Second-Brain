@@ -156,18 +156,51 @@ export function checkbox(on, onchange, label = 'Done') {
   return el;
 }
 export function segmented(options, value, onchange) {
-  const el = h('div.segmented', { role: 'tablist' });
+  const el = h('div.segmented' + (options.length > 4 ? '.many' : ''), { role: 'tablist' });
   const thumb = h('span.seg-thumb'); el.append(thumb);
+  let dragged = false;
+  const pick = v => { if (v === value) return; value = v; haptic('selection'); place(); onchange(v); };
   const btns = options.map(([v, label]) => {
-    const b = h('button', { role: 'tab', 'aria-selected': String(v === value), onclick: () => { if (v === value) return; value = v; haptic('selection'); place(); onchange(v); } }, label);
+    const b = h('button', { role: 'tab', 'aria-selected': String(v === value), onclick: () => { if (dragged) { dragged = false; return; } pick(v); } }, label);
     el.append(b); return [v, b];
   });
+  const n = btns.length;
   function place() {
-    const i = btns.findIndex(([v]) => v === value), n = btns.length;
+    const i = btns.findIndex(([v]) => v === value);
     btns.forEach(([v, b]) => b.setAttribute('aria-selected', String(v === value)));
     thumb.style.width = `calc((100% - 4px) / ${n})`; thumb.style.transform = `translateX(${i * 100}%)`;
   }
   place();
+  // Slide: drag the highlight (or anywhere on the control) and it follows your finger, then snaps.
+  let x0 = null, start = 0, seg = 0, hover = -1;
+  el.addEventListener('pointerdown', e => {
+    x0 = e.clientX; dragged = false; seg = (el.clientWidth - 4) / n;
+    start = btns.findIndex(([v]) => v === value) * seg;
+    const at = Math.floor((e.clientX - el.getBoundingClientRect().left - 2) / seg);
+    if (at !== btns.findIndex(([v]) => v === value)) x0 = e.clientX, start = null; // drag from another tab: thumb jumps there first
+  });
+  el.addEventListener('pointermove', e => {
+    if (x0 == null) return;
+    const dx = e.clientX - x0;
+    if (!dragged && Math.abs(dx) < 6) return;
+    if (!dragged) { dragged = true; el.classList.add('dragging'); el.setPointerCapture?.(e.pointerId); if (start == null) start = Math.max(0, Math.min(n - 1, Math.floor((x0 - el.getBoundingClientRect().left - 2) / seg))) * seg; }
+    const x = Math.max(0, Math.min((n - 1) * seg, start + dx));
+    thumb.style.transform = `translateX(${x}px)`;
+    const i = Math.round(x / seg);
+    if (i !== hover) { if (hover !== -1) haptic('selection'); hover = i; }
+  });
+  const end = e => {
+    if (x0 == null) return; x0 = null; hover = -1;
+    if (!dragged) return;
+    el.classList.remove('dragging');
+    const m = /translateX\(([-\d.]+)px\)/.exec(thumb.style.transform);
+    const i = Math.max(0, Math.min(n - 1, Math.round((m ? +m[1] : 0) / seg)));
+    const v = btns[i][0];
+    if (v === value) place(); else { value = v; place(); onchange(v); }
+    setTimeout(() => { dragged = false; }, 0); // swallow the click that follows the drag
+    e?.preventDefault?.();
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   return el;
 }
 export function chips(options, value, onchange) {
