@@ -1,7 +1,9 @@
 // Goals: goals { title, why, area, target: 'YYYY-MM-DD', progress 0-100, milestones: [{text, done}], status: 'active'|'done',
 //                habitIds?: [id], reviews?: [{ at, pct, note }] }   tasks { goal?: goalId } link a task to a goal.
 // Progress = the average of what's there: milestones done, linked tasks done, and linked habits' last 30 days.
+// Pay-off and save-up goals from Money (money_goals) are listed under Money and open in the Money app.
 import { goalPct, habitRate30 } from '/core/progress.js';
+import * as mg from '/apps/money/goals.js';
 const AREAS = ['Health', 'Career', 'Money', 'Relationships', 'Learning', 'Personal'];
 export function mount(el, ctx) {
   const { ui, db } = ctx; const { h } = ui;
@@ -11,6 +13,8 @@ export function mount(el, ctx) {
   const refresh = ui.debounce(() => { if (!loaded) return; openId === 'review' ? review() : openId ? detail(openId) : list_(); }, 50);
   let all = [], openId = ctx.path[0] || null, tab = 'active', loaded = false;
   const unsub = goals.watch(list => { all = list; loaded = true; refresh(); }, { order: 'createdAt', dir: 'asc' });
+  let moneyGoals = [];
+  const unM = db.col('money_goals').watch(x => { moneyGoals = x; refresh(); }, { order: 'createdAt', dir: 'asc' });
   const hRate = habitRate30;
   const linkedTasks = g => tasks.filter(t => t.goal === g.id), linkedHabits = g => habits.filter(x => (g.habitIds || []).includes(x.id));
   const pct = g => goalPct(g, tasks, habits);
@@ -20,14 +24,22 @@ export function mount(el, ctx) {
     const p = ui.page(el, { title: 'Goals', actions: [{ icon: 'repeat', aria: 'Weekly review', onclick: () => ctx.go('review') }, { icon: 'plus', aria: 'New goal', onclick: () => edit() }] });
     p.content.append(ui.segmented([['active', 'Active'], ['done', 'Achieved']], tab, v => { tab = v; list_(); }));
     const xs = all.filter(g => (g.status || 'active') === tab);
-    if (!xs.length) { p.content.append(ui.empty(tab === 'active' ? 'No active goals' : 'Nothing achieved yet', tab === 'active' ? 'Tap + to set your first goal.' : 'Finished goals land here.')); return; }
+    const ms = moneyGoals.filter(g => mg.isDone(g) === (tab === 'done'));
+    if (!xs.length && !ms.length) { p.content.append(ui.empty(tab === 'active' ? 'No active goals' : 'Nothing achieved yet', tab === 'active' ? 'Tap + to set your first goal.' : 'Finished goals land here.')); return; }
     const groups = {};
     xs.forEach(g => (groups[g.area || 'Personal'] ||= []).push(g));
-    for (const [area, gs] of Object.entries(groups)) p.content.append(ui.section(area, gs.map(g => {
+    if (ms.length) groups.Money ||= [];
+    for (const [area, gs] of Object.entries(groups)) p.content.append(ui.section(area, [...gs.map(g => {
       const r = ui.row({ title: g.title, sub: g.target ? 'By ' + ui.relDay(g.target) : (g.why || ''), detail: pct(g) + '%', chevron: true, onclick: () => ctx.go(g.id) });
       r.querySelector('.main').append(h('div.progress', { style: { marginTop: '8px' } }, h('i', { style: { width: pct(g) + '%', background: pct(g) >= 100 ? 'var(--green)' : 'var(--orange)' } })));
       return r;
-    })));
+    }), ...(area === 'Money' ? ms.map(moneyRow) : [])], area === 'Money' && ms.length && tab === 'active' ? 'Pay-off and savings goals live in Money. Tap one to add a payment.' : null));
+  }
+  function moneyRow(g) {
+    const v = Math.round(mg.pct(g)), done = mg.isDone(g);
+    const r = ui.row({ title: g.name, sub: `${mg.fmt(mg.paid(g))} of ${mg.fmt(+g.target || 0)} · ${mg.status(g)}`, detail: v + '%', chevron: true, onclick: () => { location.hash = '#/money/goal/' + g.id; } });
+    r.querySelector('.main').append(h('div.progress', { style: { marginTop: '8px' } }, h('i', { style: { width: v + '%', background: done ? 'var(--green)' : 'var(--orange)' } })));
+    return r;
   }
   function detail(id) {
     openId = id;
@@ -117,5 +129,5 @@ export function mount(el, ctx) {
   }
   function route(path) { path[0] === 'review' ? (loaded ? review() : (openId = 'review')) : path[0] ? detail(path[0]) : list_(); }
   route(ctx.path);
-  return { route, unmount: () => { unsub(); unT(); unH(); } };
+  return { route, unmount: () => { unsub(); unT(); unH(); unM(); } };
 }

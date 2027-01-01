@@ -1,39 +1,42 @@
 // Money goals: pay something off (car loan, credit card) or save up for something (a trip, a new phone).
 // Data: money_goals { name, kind: 'payoff'|'save', target, start (saved before tracking), log: [{ id, amount, day, bill? }],
 //                     by?: 'YYYY-MM-DD', bill?: billId (payoff: paying this bill counts toward it), doneAt? }
-export function createGoals({ ui, db, money, fmt, getBills }) {
-  const { h } = ui;
-  const col = db.col('money_goals');
-  let goals = [], openDraw = null;
+// Shared with the Goals app, which lists these goals too.
+export const paid = g => (+g.start || 0) + (g.log || []).reduce((s, x) => s + (+x.amount || 0), 0);
+export const left = g => Math.max(0, (+g.target || 0) - paid(g));
+export const isDone = g => (+g.target || 0) > 0 && left(g) < 0.005;
+export const pct = g => (+g.target ? Math.min(100, paid(g) / +g.target * 100) : 0);
+export const fmt = n => n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 });
+const word = g => g.kind === 'save' ? { verb: 'saved', add: 'Add Money', done: 'Reached', noun: 'Savings goal' } : { verb: 'paid', add: 'Add Payment', done: 'Paid off', noun: 'Payoff goal' };
+const monthYear = d => d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+const parseDay = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 
-  const paid = g => (+g.start || 0) + (g.log || []).reduce((s, x) => s + (+x.amount || 0), 0);
-  const left = g => Math.max(0, (+g.target || 0) - paid(g));
-  const isDone = g => (+g.target || 0) > 0 && left(g) < 0.005;
-  const pct = g => (+g.target ? Math.min(100, paid(g) / +g.target * 100) : 0);
-  const word = g => g.kind === 'save' ? { verb: 'saved', add: 'Add Money', done: 'Reached', noun: 'Savings goal' } : { verb: 'paid', add: 'Add Payment', done: 'Paid off', noun: 'Payoff goal' };
-  const color = g => isDone(g) ? 'var(--green)' : g.kind === 'save' ? '#34c759' : '#007aff';
-  const monthYear = d => d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-
-  // One line about where the goal stands: finished, the monthly amount a deadline needs, or the pace so far.
-  function status(g) {
+// One line about where the goal stands: finished, the monthly amount a deadline needs, or the pace so far.
+export function status(g) {
     const w = word(g);
     if (isDone(g)) return `${w.done}${g.doneAt ? ' ' + new Date(g.doneAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}`;
     const rest = left(g), now = new Date();
     if (g.by) {
-      const by = ui.parseDay(g.by);
+      const by = parseDay(g.by);
       const months = (by.getFullYear() - now.getFullYear()) * 12 + by.getMonth() - now.getMonth();
       if (by < now) return `${fmt(rest)} to go · past ${monthYear(by)}`;
       return `${fmt(rest / Math.max(1, months))} a month to finish by ${monthYear(by)}`;
     }
-    const recent = (g.log || []).filter(x => x.day && now - ui.parseDay(x.day) < 180 * 864e5);
+    const recent = (g.log || []).filter(x => x.day && now - parseDay(x.day) < 180 * 864e5);
     if (recent.length >= 2) {
-      const first = Math.min(...recent.map(x => ui.parseDay(x.day).getTime()));
+      const first = Math.min(...recent.map(x => parseDay(x.day).getTime()));
       const days = (now - first) / 864e5;
       const perMonth = recent.reduce((s, x) => s + (+x.amount || 0), 0) / Math.max(1, days / 30.44);
       if (days >= 20 && perMonth > 0) { const end = new Date(now.getTime() + rest / perMonth * 30.44 * 864e5); return `${fmt(rest)} to go · at this pace, ${monthYear(end)}`; }
     }
     return `${fmt(rest)} to go`;
-  }
+}
+
+export function createGoals({ ui, db, money, getBills }) {
+  const { h } = ui;
+  const col = db.col('money_goals');
+  let goals = [], openDraw = null, pendingOpen = null;
+  const color = g => isDone(g) ? 'var(--green)' : g.kind === 'save' ? '#34c759' : '#007aff';
 
   const bar = (g, hgt = 8) => h('div', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct(g))), style: { height: hgt + 'px', borderRadius: hgt / 2 + 'px', background: 'var(--fill-2)', overflow: 'hidden' } },
     h('i', { style: { display: 'block', height: '100%', width: pct(g) + '%', borderRadius: hgt / 2 + 'px', background: color(g), transition: 'width .4s var(--ease)' } }));
@@ -162,6 +165,8 @@ export function createGoals({ ui, db, money, fmt, getBills }) {
     return record(g, { id: Math.random().toString(36).slice(2, 10), amount: +b.amount || 0, day: ui.dayKey(), bill: key }).undo;
   }
 
-  function watch(cb) { return col.watch(list => { goals = list; cb(); openDraw?.(); }, { order: null }); }
-  return { section, watch, onBillPaid };
+  // Open one goal (from the Goals app). Waits for the first snapshot if needed.
+  function open(id) { if (goals.some(g => g.id === id)) detail(id); else pendingOpen = id; }
+  function watch(cb) { return col.watch(list => { goals = list; cb(); openDraw?.(); if (pendingOpen && goals.some(g => g.id === pendingOpen)) { const id = pendingOpen; pendingOpen = null; detail(id); } }, { order: null }); }
+  return { section, watch, onBillPaid, open };
 }

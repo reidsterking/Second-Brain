@@ -22,7 +22,7 @@ export async function mount(el, ctx) {
   const { ui, db, native } = ctx; const { h } = ui;
   const money = db.col('money'), meta = db.meta('money'), billsCol = db.col('bills');
   let bills = [];
-  const goals = createGoals({ ui, db, money, fmt, getBills: () => bills });
+  const goals = createGoals({ ui, db, money, getBills: () => bills });
   let all = [], settings = await meta.get(), month = new Date(); month.setDate(1);
   // Composer: "12.50 lunch with Sam"
   const inp = h('textarea', { rows: 1, placeholder: 'Spent $12 on lunch', enterkeyhint: 'done', 'aria-label': 'Add spending' });
@@ -209,5 +209,8 @@ export async function mount(el, ctx) {
   const unsub = money.watch(list => { all = list; render(); }, { order: null });
   const unsubB = billsCol.watch(list => { bills = list; render(); billsSheet.redraw?.(); }, { order: null });
   const unsubG = goals.watch(render);
-  return { unmount: () => { unsub(); unsubB(); unsubG(); } };
+  // #/money/goal/<id> opens that goal (the Goals app links here).
+  const route = path => { if (path[0] === 'goal' && path[1]) goals.open(path[1]); };
+  route(ctx.path || []);
+  return { route, unmount: () => { unsub(); unsubB(); unsubG(); } };
 }
