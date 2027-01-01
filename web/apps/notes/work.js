@@ -1,7 +1,23 @@
 // Work (a tab in Notes): quick phone orders. Each order has the customer's name, an optional phone number and
 // pickup time, and what they ordered. Orders delete themselves 24 hours after you take them.
 // Data: work_orders { name, phone?, pickup?, items, done?, createdAt, expiresAt }
+import { createShifts } from './shifts.js';
 export const WORK_TTL = 24 * 3600e3;
+
+/** When is it being picked up? "6:30", "6:30pm", "630", "in 20 min" -> ms, relative to when the order was taken. */
+export function pickupAt(text, taken = Date.now()) {
+  const t = (text || '').trim().toLowerCase(); if (!t) return null;
+  const rel = /^(?:in\s*)?(\d{1,3})\s*(m|min|mins|minutes?)$/.exec(t) || /^in\s*(\d{1,3})$/.exec(t);
+  if (rel) return taken + +rel[1] * 60e3;
+  const m = /^(\d{1,2})(?::?(\d{2}))?\s*(a|am|p|pm)?$/.exec(t.replace(/\s+/g, ''));
+  if (!m) return null;
+  let hh = +m[1], mm = +(m[2] || 0); if (hh > 23 || mm > 59) return null;
+  const base = new Date(taken), mk = hr => { const d = new Date(base); d.setHours(hr, mm, 0, 0); return +d; };
+  if (m[3]) { hh = hh % 12 + (m[3].startsWith('p') ? 12 : 0); let x = mk(hh); if (x < taken - 36e5) x += 864e5; return x; }
+  // No AM/PM: the next time that reads like this (e.g. "6:30" at 5 PM means 6:30 PM).
+  const opts = (hh >= 13 ? [hh] : [hh % 12, hh % 12 + 12]).flatMap(hr => [mk(hr), mk(hr) + 864e5]).filter(x => x > taken - 15 * 60e3).sort((a, b) => a - b);
+  return opts[0] || null;
+}
 const live = o => (o.createdAt || Date.now()) > Date.now() - WORK_TTL;
 
 /** Remove orders older than 24 hours. Safe to call often (boot calls it too). */
@@ -15,7 +31,18 @@ export async function purgeWork(db) {
 export function createWork(el, ctx, { tabs, back }) {
   const { ui, db } = ctx; const { h } = ui;
   const col = db.col('work_orders');
-  let all = [], onList = null, stopEditor = null;
+  let all = [], onList = null, stopEditor = null, freq = {};
+  const shifts = createShifts(ctx);
+  shifts.onChange = () => onList?.();
+  db.meta('work').get().then(m => { freq = m.items || {}; }).catch(() => {});
+  // Learn the items you type most (no names or numbers, just the item text) for one-tap chips.
+  const learn = text => {
+    const lines = [...new Set((text || '').split('\n').map(l => l.trim()).filter(l => l.length > 1 && l.length < 60))];
+    if (!lines.length) return;
+    lines.forEach(l => { freq[l] = (freq[l] || 0) + 1; });
+    const top = Object.fromEntries(Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 40));
+    freq = top; db.meta('work').set({ items: top });
+  };
   const unsub = col.watch(list => {
     all = list.filter(live);
     list.filter(o => !live(o)).forEach(o => col.remove(o.id));
@@ -32,6 +59,7 @@ export function createWork(el, ctx, { tabs, back }) {
     p.content.append(tabs(), host);
     onList = () => {
       host.innerHTML = '';
+      shifts.render(host);
       const sorted = all.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const open = sorted.filter(o => !o.done), done = sorted.filter(o => o.done);
       const row = o => {
@@ -42,7 +70,7 @@ export function createWork(el, ctx, { tabs, back }) {
           { label: o.done ? 'Reopen' : 'Done', color: o.done ? 'var(--blue)' : 'var(--green)', onclick: () => { col.update(o.id, { done: !o.done }); ui.haptic('success'); } },
           { label: 'Delete', color: 'var(--red)', onclick: () => { const { id, ...keep } = o; col.remove(id); ui.toast('Order deleted', { action: 'Undo', onAction: () => col.set(id, keep) }); } }]);
       };
-      if (!sorted.length) host.append(ui.empty('No orders', 'Tap + when you take an order over the phone. Orders delete themselves after 24 hours.', 'phone'));
+      if (!sorted.length) host.append(ui.section('Phone Orders', [ui.row({ title: 'No orders right now', sub: 'Tap + when you take an order over the phone. Orders delete themselves after 24 hours.' })]));
       if (open.length) host.append(ui.section('Orders', open.map(row)));
       if (done.length) host.append(ui.section('Done', done.map(row)));
       if (sorted.length) host.append(h('div.section', h('div.foot', 'Work orders delete themselves 24 hours after you take them. Swipe an order to mark it done.')));
@@ -67,14 +95,30 @@ export function createWork(el, ctx, { tabs, back }) {
     [name, phone, pickup, items].forEach(x => x.addEventListener('input', save));
     name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); items.focus(); } });
     const stamp = h('div', { style: { color: 'var(--label-2)', fontSize: '13px', textAlign: 'center', padding: '4px' } }, `Taken at ${time(o.createdAt || Date.now())} · ${leftText(o)}`);
-    p.content.append(stamp, name, ui.section(null, [ui.field('Phone', phone), ui.field('Pickup', pickup)]), items);
+    // One-tap chips for the items you order most often
+    const chips = h('div.chips', { style: { padding: '4px 16px 8px' } });
+    const drawChips = () => {
+      chips.innerHTML = '';
+      const have = new Set(items.value.split('\n').map(l => l.trim()));
+      Object.entries(freq).sort((a, b) => b[1] - a[1]).map(([k]) => k).filter(k => !have.has(k)).slice(0, 12).forEach(k => chips.append(h('button.chip', { onmousedown: e => e.preventDefault(), onclick: () => {
+        const v = items.value.replace(/\s+$/, ''); items.value = (v ? v + '\n' : '') + k + '\n'; ui.haptic('selection'); save(); drawChips();
+      } }, k)));
+      chips.style.display = chips.children.length ? '' : 'none';
+    };
+    items.addEventListener('input', ui.debounce(drawChips, 400));
+    const due = h('div', { style: { color: 'var(--label-2)', fontSize: '13px', padding: '0 20px 6px' } });
+    const drawDue = () => { const at = pickupAt(pickup.value, o.createdAt || Date.now()); due.textContent = at ? `Pickup ${new Date(at).toLocaleString(undefined, { weekday: at - Date.now() > 20 * 3600e3 ? 'short' : undefined, hour: 'numeric', minute: '2-digit' })} · Brain reminds you 5 minutes before` : ''; };
+    pickup.addEventListener('input', drawDue);
+    drawChips(); drawDue();
+    p.content.append(stamp, name, ui.section(null, [ui.field('Phone', phone), ui.field('Pickup', pickup)]), due, chips, items);
     stopEditor = () => {
       save.flush();
       if (!name.value.trim() && !items.value.trim() && !phone.value.trim()) col.remove(id); // discard empty orders
+      else if (items.value.trim() !== (o.items || '').trim()) learn(items.value);
       stopEditor = null;
     };
     if (!o.name && !o.items) setTimeout(() => name.focus(), 350);
   }
 
-  return { list, open, stop: () => { stopEditor?.(); onList = null; }, unmount: () => { stopEditor?.(); unsub(); } };
+  return { list, open, stop: () => { stopEditor?.(); onList = null; }, unmount: () => { stopEditor?.(); unsub(); shifts.unmount(); } };
 }

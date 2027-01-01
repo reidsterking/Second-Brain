@@ -1,4 +1,4 @@
 {
-  "version": "2.15.0",
-  "notes": "Notes now has three tabs: Notes, Work and Watchlist.\n\n\u2022 Watchlist moved into Notes. Everything on it is still there.\n\u2022 Work is for phone orders. Tap + and type the customer's name, then what they ordered, one item per line. Phone number and pickup time are optional; with a number, a call button appears.\n\u2022 Swipe an order to mark it done.\n\u2022 Work orders delete themselves 24 hours after you take them, and Claude's check-ins can't see them."
+  "version": "2.16.0",
+  "notes": "Made for your shifts.\n\n\u2022 Shifts: in Notes \u2192 Work, tap Start Shift when you clock in and End Shift when you leave. Enter card and cash tips, and Brain shows your time, tips and $/hour. Tips are added to Money as income (you can turn that off).\n\u2022 This Week shows total tips, hours and $/hour. Tap it for past weeks, and tap any shift to fix its times or tips.\n\u2022 Phone orders: the items you type most become one-tap chips.\n\u2022 Type a pickup time (\"6:30\" or \"in 20 min\") and Brain reminds you 5 minutes before."
 }
