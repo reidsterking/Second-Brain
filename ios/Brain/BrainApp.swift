@@ -4,6 +4,7 @@ import SwiftUI
 import WebKit
 
 let appURL = URL(string: "https://reids-brain-app.web.app/")!
+extension Notification.Name { static let brainOpenURL = Notification.Name("brain.openURL") }
 
 @main
 struct BrainApp: App {
@@ -11,6 +12,12 @@ struct BrainApp: App {
         WindowGroup {
             BrainWebView()
                 .ignoresSafeArea()
+                .onOpenURL { url in
+                    // brain://open?to=#/tasks (from a widget)
+                    guard url.scheme == "brain", let to = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "to" })?.value,
+                          to.hasPrefix("#/") else { return }
+                    NotificationCenter.default.post(name: .brainOpenURL, object: to)
+                }
                 .background(Color(red: 0.04, green: 0.06, blue: 0.08))
         }
     }

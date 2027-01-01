@@ -1,4 +1,4 @@
 {
-  "version": "2.10.1",
-  "notes": "Fixes for Safe to Spend:\n\n• Money you put into a savings goal now lowers what's safe to spend. It shows as \"Set aside\".\n• A car payment that's both a bill and linked to a payoff goal is only counted once."
+  "version": "2.11.0",
+  "notes": "Getting ready for widgets and Share to Brain.\n\nThese need the new version of the Brain app from your Mac. Once it's installed:\n• Home Screen and Lock Screen widgets for Today, Habits and Safe to Spend. Check off tasks and habits right from the widget.\n• Share to Brain: send a link, text or photo from any app into your Inbox or Tasks.\n\nUntil then, nothing changes."
 }

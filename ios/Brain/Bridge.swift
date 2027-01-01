@@ -15,7 +15,7 @@ import PhotosUI
 import FoundationModels
 #endif
 
-let shellVersion = "2.2"
+let shellVersion = "2.3"
 
 @MainActor
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
@@ -43,6 +43,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
             MainActor.assumeIsolated { self?.flushIntent() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.flushIntent() }
+        // Widget taps open brain://open?to=<hash>.
+        NotificationCenter.default.addObserver(forName: .brainOpenURL, object: nil, queue: .main) { [weak self] n in
+            let hash = n.object as? String ?? ""
+            MainActor.assumeIsolated { self?.deliver(["type": "open", "url": hash, "at": Date().timeIntervalSince1970 * 1000]) }
+        }
     }
     func flushIntent() {
         guard let data = UserDefaults.standard.dictionary(forKey: "brain.pendingIntent") else { return }
@@ -98,6 +103,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         case "vision.capture": return try await visionCapture(p["source"] as? String ?? "camera")
         case "contacts.pick": return try await pickContacts()
         case "net.json": return try await netJSON(p["url"] as? String ?? "")
+        // Widgets + Share to Brain (shell 2.3): the web app writes what widgets show, and applies queued taps and shares.
+        case "widget.update":
+            guard let snap = p["snapshot"], let data = try? JSONSerialization.data(withJSONObject: snap) else { throw BridgeError("No snapshot") }
+            if AppGroup.read("snapshot.json") != data { Store.saveRaw(data); reloadWidgets() }
+            return true
+        case "queue.drain": return Store.queued()
+        case "queue.ack": Store.ack(p["ids"] as? [String] ?? []); return true
         default: throw BridgeError("Unknown method \(method)")
         }
     }
@@ -107,7 +119,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, UNUserNotificatio
         var expiry: Any = NSNull()
         if let d = provisioningExpiry() { expiry = d.timeIntervalSince1970 * 1000 }
         return ["shell": shellVersion,
-                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric", "vision", "contacts", "net", "snooze", "healthWrite", "intents"],
+                "features": ["haptics", "notifications", "calendar", "health", "ai", "biometric", "vision", "contacts", "net", "snooze", "healthWrite", "intents", "widgets", "queue"],
                 "ai": aiStatus(),
                 "healthAvailable": HKHealthStore.isHealthDataAvailable(),
                 "signingExpiry": expiry,

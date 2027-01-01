@@ -6,8 +6,24 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		AB1000000000000000000002 /* BrainWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB1000000000000000000001 /* BrainWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AB2000000000000000000002 /* BrainShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000001 /* BrainShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AB1000000000000000000003 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = AA0000000000000000000009 /* Project object */; proxyType = 1; remoteGlobalIDString = AB1000000000000000000005; remoteInfo = BrainWidgets; };
+		AB2000000000000000000003 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = AA0000000000000000000009 /* Project object */; proxyType = 1; remoteGlobalIDString = AB2000000000000000000005; remoteInfo = BrainShare; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AB4000000000000000000001 /* Embed Foundation Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (AB1000000000000000000002 /* BrainWidgets.appex in Embed Foundation Extensions */, AB2000000000000000000002 /* BrainShare.appex in Embed Foundation Extensions */, ); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		AA0000000000000000000001 /* Brain.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Brain.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB1000000000000000000001 /* BrainWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BrainWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB2000000000000000000001 /* BrainShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BrainShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -19,6 +35,8 @@
 			);
 			target = AA0000000000000000000005 /* Brain */;
 		};
+		AB1000000000000000000006 /* Exceptions for "BrainWidgets" folder in "BrainWidgets" target */ = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist, BrainWidgets.entitlements, ); target = AB1000000000000000000005 /* BrainWidgets */; };
+		AB2000000000000000000006 /* Exceptions for "BrainShare" folder in "BrainShare" target */ = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist, BrainShare.entitlements, ); target = AB2000000000000000000005 /* BrainShare */; };
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -30,6 +48,9 @@
 			path = Brain;
 			sourceTree = "<group>";
 		};
+		AB1000000000000000000004 /* BrainWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (AB1000000000000000000006, ); path = BrainWidgets; sourceTree = "<group>"; };
+		AB2000000000000000000004 /* BrainShare */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (AB2000000000000000000006, ); path = BrainShare; sourceTree = "<group>"; };
+		AB3000000000000000000001 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -40,6 +61,8 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AB1000000000000000000008 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AB2000000000000000000008 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -47,6 +70,9 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000002 /* Brain */,
+				AB1000000000000000000004 /* BrainWidgets */,
+				AB2000000000000000000004 /* BrainShare */,
+				AB3000000000000000000001 /* Shared */,
 				AA0000000000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -55,6 +81,8 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000001 /* Brain.app */,
+				AB1000000000000000000001 /* BrainWidgets.appex */,
+				AB2000000000000000000001 /* BrainShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -69,18 +97,46 @@
 				AA0000000000000000000007 /* Sources */,
 				AA0000000000000000000003 /* Frameworks */,
 				AA0000000000000000000008 /* Resources */,
+				AB4000000000000000000001 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AB1000000000000000000010 /* PBXTargetDependency */,
+				AB2000000000000000000010 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA0000000000000000000002 /* Brain */,
+				AB3000000000000000000001 /* Shared */,
 			);
 			name = Brain;
 			productName = Brain;
 			productReference = AA0000000000000000000001 /* Brain.app */;
 			productType = "com.apple.product-type.application";
+		};
+		AB1000000000000000000005 /* BrainWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB1000000000000000000011 /* Build configuration list for PBXNativeTarget "BrainWidgets" */;
+			buildPhases = (AB1000000000000000000007 /* Sources */, AB1000000000000000000008 /* Frameworks */, AB1000000000000000000009 /* Resources */, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (AB1000000000000000000004 /* BrainWidgets */, AB3000000000000000000001 /* Shared */, );
+			name = BrainWidgets;
+			productName = BrainWidgets;
+			productReference = AB1000000000000000000001 /* BrainWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		AB2000000000000000000005 /* BrainShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB2000000000000000000011 /* Build configuration list for PBXNativeTarget "BrainShare" */;
+			buildPhases = (AB2000000000000000000007 /* Sources */, AB2000000000000000000008 /* Frameworks */, AB2000000000000000000009 /* Resources */, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (AB2000000000000000000004 /* BrainShare */, AB3000000000000000000001 /* Shared */, );
+			name = BrainShare;
+			productName = BrainShare;
+			productReference = AB2000000000000000000001 /* BrainShare.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -112,6 +168,8 @@
 			projectRoot = "";
 			targets = (
 				AA0000000000000000000005 /* Brain */,
+				AB1000000000000000000005 /* BrainWidgets */,
+				AB2000000000000000000005 /* BrainShare */,
 			);
 		};
 /* End PBXProject section */
@@ -124,6 +182,8 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AB1000000000000000000009 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AB2000000000000000000009 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -134,7 +194,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AB1000000000000000000007 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AB2000000000000000000007 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AB1000000000000000000010 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = AB1000000000000000000005 /* BrainWidgets */; targetProxy = AB1000000000000000000003 /* PBXContainerItemProxy */; };
+		AB2000000000000000000010 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = AB2000000000000000000005 /* BrainShare */; targetProxy = AB2000000000000000000003 /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		AA0000000000000000000030 /* Debug */ = {
@@ -212,6 +279,86 @@
 			};
 			name = Release;
 		};
+		AB1000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = BrainWidgets/BrainWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = S3LPHYL32G;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BrainWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Widgets";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.reidking.brain.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AB1000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = BrainWidgets/BrainWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = S3LPHYL32G;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BrainWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Widgets";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.reidking.brain.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		AB2000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = BrainShare/BrainShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = S3LPHYL32G;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BrainShare/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Share to Brain";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.reidking.brain.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AB2000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = BrainShare/BrainShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = S3LPHYL32G;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BrainShare/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Share to Brain";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.reidking.brain.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -230,6 +377,18 @@
 				AA0000000000000000000030 /* Debug */,
 				AA0000000000000000000031 /* Release */,
 			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AB1000000000000000000011 /* Build configuration list for PBXNativeTarget "BrainWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (AB1000000000000000000012 /* Debug */, AB1000000000000000000013 /* Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AB2000000000000000000011 /* Build configuration list for PBXNativeTarget "BrainShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (AB2000000000000000000012 /* Debug */, AB2000000000000000000013 /* Release */, );
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

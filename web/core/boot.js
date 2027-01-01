@@ -2,7 +2,6 @@
 import { nextDue, daysUntil, money as fmtMoney } from '/core/bills.js';
 import { nextPaydays, safeToSpend } from '/core/payday.js';
 import { promptFor } from '/core/prompts.js';
-import { parseWhen } from '/core/when.js';
 import { weekMet, completeTask, bdayIn } from '/core/progress.js';
 import { auth } from './firebase.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail } from '../vendor/firebase.js';
@@ -11,6 +10,7 @@ import * as ui from './ui.js';
 import { h, icons } from './ui.js';
 import * as native from './native.js';
 import * as notify from './notify.js';
+import * as widgets from './widgets.js';
 import { registerWorker, checkForUpdate, installUpdate, autoUpdate, installedVersion, workerStatus, recordUpdate } from './updater.js';
 
 const root = document.getElementById('root');
@@ -207,7 +207,7 @@ function startWatchers() {
   state.unsubs.push(db.col('tasks').watch(list => {
     const today = ui.dayKey();
     const due = list.filter(t => !t.done && t.due && t.due <= today).sort((a, b) => (a.remindAt || 9e15) - (b.remindAt || 9e15));
-    state.data.dueTasks = due; state.data.tasksAll = list;
+    state.data.dueTasks = due; state.data.tasksAll = list; widgets.update({ tasks: list });
     setBadge('tasks', due.length); morning();
     state.renderBrief?.();
     notify.setSource('tasks', list.filter(t => !t.done && (t.remindAt || t.repeat)).map(t => ({
@@ -217,7 +217,7 @@ function startWatchers() {
   }, { order: null }));
   state.unsubs.push(db.col('habits').watch(list => {
     const today = ui.dayKey(), hs = list.filter(x => !x.archived);
-    state.data.habitsAll = hs; autoHabits(); habitNotifs();
+    state.data.habitsAll = hs; autoHabits(); habitNotifs(); widgets.update({ habits: hs });
   }, { order: null }));
   state.unsubs.push(db.col('inbox').watch(list => setBadge('inbox', list.filter(x => !x.filed).length), { order: null }));
   // Journal: a nightly question (opt-in), skipped on nights you already wrote.
@@ -259,11 +259,14 @@ function startWatchers() {
       items.push({ id: `bill.${b.id}.eve`, title: `${b.name} is due tomorrow`, body: `${fmtMoney(b.amount)}. Tap Paid in Money once it’s done.`, at: +eve, url: '#/money', thread: 'money' });
       items.push({ id: `bill.${b.id}`, title: `${b.name} is due today`, body: fmtMoney(b.amount), at: +d, url: '#/money', thread: 'money' });
     }
-    notify.setSource('money', items); morning(); paydayNotifs();
+    notify.setSource('money', items); morning(); paydayNotifs(); widgets.update({ bills: list });
   }, { order: null }));
   // Payday: a 9 AM note on payday with what's safe to spend and what to put toward goals.
-  state.unsubs.push(db.meta('money').watch(m => { state.data.pay = m.pay || null; paydayNotifs(); }));
-  state.unsubs.push(db.col('money_goals').watch(list => { state.data.moneyGoals = list; paydayNotifs(); }, { order: null }));
+  state.unsubs.push(db.meta('money').watch(m => { state.data.pay = m.pay || null; paydayNotifs(); widgets.update({ moneyMeta: m }); }));
+  state.unsubs.push(db.col('money_goals').watch(list => { state.data.moneyGoals = list; paydayNotifs(); widgets.update({ goals: list }); }, { order: null }));
+  // Widgets (Brain app 2.3+): spending for the Safe to Spend widget, and taps or shares made while Brain was closed.
+  widgets.enabled().then(on => { if (on) state.unsubs.push(db.col('money').watch(list => widgets.update({ money: list }), { order: null })); });
+  widgets.drain();
   // Claude check-ins: badge for unread messages + pending suggestions, and a "ready" ping after each run time.
   let claudeMsgs = [], pendingSugg = 0;
   const checkinBadge = () => {
@@ -365,7 +368,7 @@ let lastDay = ui.dayKey();
 function checkNewDay() {
   const d = ui.dayKey(); if (d === lastDay) return;
   lastDay = d;
-  habitNotifs(); morning(); journalNudge(); paydayNotifs(); state.renderBrief?.();
+  habitNotifs(); morning(); journalNudge(); paydayNotifs(); widgets.update(); state.renderBrief?.();
   window.dispatchEvent(new Event('brain:newday'));
   if (state.current && !document.querySelector('.sheet')) remount();
 }
@@ -385,7 +388,7 @@ async function autoHabits() {
     }
   } catch {}
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { state.autoAt = 0; autoHabits(); morning(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { state.autoAt = 0; autoHabits(); morning(); if (auth.currentUser) widgets.drain(); } });
 
 /* Next calendar event for the brief (read on the phone, never stored) */
 async function refreshEvents() {
@@ -423,8 +426,7 @@ function runIntent() {
   const text = (e.text || '').trim();
   if (e.action === 'ask') { if (text) { sessionStorage.setItem('assistant.ask', text); location.hash = '#/assistant'; } else { location.hash = '#/'; openAsk(); } }
   if (e.action === 'task' && text) {
-    const r = parseWhen(text), d = { title: (r.rest || text).replace(/^./, c => c.toUpperCase()), done: false, flagged: false, due: null };
-    if (r.repeat) { d.repeat = r.repeat; d.due = ui.dayKey(); } else if (r.at) { d.due = ui.dayKey(r.at); if (!r.at.allDay) d.remindAt = +r.at; }
+    const d = widgets.taskFromText(text);
     db.col('tasks').addLocal(d); location.hash = '#/tasks'; ui.toast(`Added “${d.title}”`, { icon: 'check' });
   }
   if (e.action === 'open' && /^[a-z]+$/.test(e.app || '')) location.hash = '#/' + e.app;

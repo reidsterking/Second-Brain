@@ -2,6 +2,35 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.reidking.brain</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>brain</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Brain shows your calendars, including shared family calendars, alongside your tasks and plans.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo of a food label, barcode, your plate or a receipt. Brain reads it on your iPhone and doesn't keep the photo.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to unlock your Brain.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Brain reads your sleep, steps, heart rate and workouts to show your health and give you tips. Nothing is written to Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Brain can save the food, water and workouts you log to Apple Health, if you turn that on.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Weather uses your location to show local conditions.</string>
+	<key>UIRequiresFullScreen</key>
+	<false/>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleDefault</string>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<false/>
 	<key>WKAppBoundDomains</key>
 	<array>
 		<string>reids-brain-app.web.app</string>
@@ -12,23 +41,5 @@
 		<string>api.open-meteo.com</string>
 		<string>geocoding-api.open-meteo.com</string>
 	</array>
-	<key>NSHealthUpdateUsageDescription</key>
-	<string>Brain can save the food, water and workouts you log to Apple Health, if you turn that on.</string>
-	<key>NSHealthShareUsageDescription</key>
-	<string>Brain reads your sleep, steps, heart rate and workouts to show your health and give you tips. Nothing is written to Health.</string>
-	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Brain shows your calendars, including shared family calendars, alongside your tasks and plans.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Take a photo of a food label, barcode, your plate or a receipt. Brain reads it on your iPhone and doesn't keep the photo.</string>
-	<key>NSFaceIDUsageDescription</key>
-	<string>Use Face ID to unlock your Brain.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Weather uses your location to show local conditions.</string>
-	<key>UIStatusBarStyle</key>
-	<string>UIStatusBarStyleDefault</string>
-	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<false/>
-	<key>UIRequiresFullScreen</key>
-	<false/>
 </dict>
 </plist>
