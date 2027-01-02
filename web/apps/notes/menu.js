@@ -44,6 +44,7 @@ const CATS = {
     ['Banzai', ['banzai burger'], BURGER],
     ["Smashed Avocado 'n Bacon", ['smashed avocado', 'avocado bacon', 'avo bacon'], BURGER],
     ['Prime Rib Stack', ['prime rib'], BURGER],
+    ['Haystack', ['haystack', 'haystack burger', 'hay stack'], BURGER],
     ['MadLove', ['mad love'], BURGER],
     ['A.1. Steakhouse', ['a1', 'a1 steakhouse', 'steakhouse'], BURGER],
     ['Jalapeño Heatwave', ['heatwave', 'jalapeno', 'heat wave'], BURGER],

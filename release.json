@@ -1,4 +1,4 @@
 {
-  "version": "2.20.1",
-  "notes": "Fixed the order helper sliding sideways.\n\n• The answer buttons (like the side choices) now wrap onto extra lines, so you can see every choice without swiping.\n• Swiping no longer drags the whole order screen to the side."
+  "version": "2.20.2",
+  "notes": "Added the Haystack burger.\n\n• Type \"hay\" in a Work order and Brain offers Haystack.\n• It asks pink or no pink and which side, like the other burgers."
 }
