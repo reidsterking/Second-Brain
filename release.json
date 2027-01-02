@@ -1,4 +1,4 @@
 {
-  "version": "2.21.1",
-  "notes": "The full Donatos menu is in Work orders.\n\n• Create Your Own asks for the size and toppings: pepperoni, sausage, bacon, ham, ground beef, mushrooms, green or banana peppers, onions, tomatoes, spinach, green olives or extra cheese.\n• Type just \"pizza\" and Brain asks which pizza and which size (14\" or 10\").\n• The 10\" appetizer pizza asks which pizza, and the kids' 7\" and the 7\" pizza deal ask pepperoni or cheese.\n• \"very vegy cauliflower\" finds the gluten-free cauliflower crust."
+  "version": "2.21.2",
+  "notes": "Added the Gourmet Wing & Sauce Bar.\n\n• Type \"wing bar\" or \"sauce bar\" in a Work order.\n• Brain asks which sauces go in the bar: all 5, or pick from Ranch, Bleu Cheese, Buzz, Whiskey River BBQ and Teriyaki.\n• It's about 5 lbs of bone-in wings and comes with coleslaw."
 }

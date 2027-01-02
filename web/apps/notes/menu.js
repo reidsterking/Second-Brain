@@ -20,6 +20,10 @@ export const ASKS = {
     ["Mike's Hot Honey", /hot honey/], ['Scorpion', /scorpion/], ['Scorpion Dry Rub', /dry rub/], ['Garlic Parmesan', /garlic parm/],
     ['Salt & Pepper', /salt (n |and )?pepper/], ['Banzai', /banzai|teriyaki/], ['Whiskey River BBQ', /whiskey|bbq/], ['Island Heat', /island/], ['Plain', /plain|naked/]],
     any: /buzz|lemon|hot honey|scorpion|garlic|salt|banzai|teriyaki|whiskey|bbq|island|plain|naked|buffalo/ },
+  // Gourmet Wing & Sauce Bar (about 5 lbs of bone-in wings with coleslaw): which sauces go in the bar
+  barSauces: { q: 'Which sauces for the bar?', opts: [['All 5 sauces', /all (5|five)|all sauces/], ['Ranch', /ranch/], ['Bleu Cheese', /ble?ue? cheese|\bbleu\b/], ['Buzz', /buzz/],
+    ['Whiskey River BBQ', /whiskey|bbq/], ['Teriyaki', /teriyaki/]],
+    any: /all (5|five)|all sauces|ranch|bleu|blue cheese|buzz|whiskey|bbq|teriyaki/ },
   count: { q: 'How many wings?', opts: [['8', /\b8\b/], ['12', /\b12\b/], ['16', /\b16\b/]], any: /\b(8|12|16)\b|eight|twelve|sixteen/ },
   size: { q: 'Which size?', opts: [['14"', /\b14\b/], ['10"', /\b10\b/]], any: /\b(14|10)\b|large|small|personal/ },
   // Donatos toppings (the ones on Red Robin's Donatos pizzas). Create Your Own needs at least one.
@@ -104,6 +108,7 @@ const CATS = {
   ],
   Wings: [
     ['Bone-In Wings', ['wings', 'wing', 'bone in'], ['flavor', 'count']],
+    ['Gourmet Wing & Sauce Bar', ['wing bar', 'sauce bar', 'wing sauce bar', 'wing and sauce bar', '5 lb wings', '5lb wings'], ['barSauces']],
     ['Boneless Bites', ['boneless', 'boneless wings', 'boneless chicken bites', 'boneless bites'], ['flavor']],
   ],
   Appetizers: [
@@ -272,7 +277,7 @@ const has = (lineToks, t) => lineToks.some(l => l === t || (l.length >= 4 && t.s
 /** Best menu item named on a line, or null. Every word of the name (or of one nickname) must be there. */
 export function matchLine(text) {
   const lt = toks(text); if (!lt.length) return null;
-  const wingy = /\b(wings?|boneless)\b/.test(norm(text));
+  const wingy = /\b(wings?|boneless|sauce bar)\b/.test(norm(text));
   const pizzay = /\b(pizza|cyo|donatos|create your own|build your own)\b/.test(norm(text));
   let best = null, bestScore = 0, bestKey = null, main = null, mainScore = 0, mainKey = null;
   for (const it of MENU) {
@@ -335,7 +340,7 @@ export function analyze(text) {
       if (a.only && !a.only.test(all)) continue;
       if (A.skip && A.skip.test(all)) continue;
       // For side/patty questions look at the whole line; item names like "Bacon Cheeseburger" don't answer "cheese"
-      const hay = k === 'kidsPizza' || k === 'pizzaKind' || k === 'toppings' || k === 'flavor' || k === 'sauce' || k === 'shake' ? rest + ' ' + all.replace(norm(e.item.name), '') : all;
+      const hay = k === 'barSauces' || k === 'kidsPizza' || k === 'pizzaKind' || k === 'toppings' || k === 'flavor' || k === 'sauce' || k === 'shake' ? rest + ' ' + all.replace(norm(e.item.name), '') : all;
       if (!A.any.test(hay) && !e.missing.includes(k)) e.missing.push(k);
     }
   }
