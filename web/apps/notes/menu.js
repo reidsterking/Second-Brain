@@ -22,6 +22,14 @@ export const ASKS = {
     any: /buzz|lemon|hot honey|scorpion|garlic|salt|banzai|teriyaki|whiskey|bbq|island|plain|naked|buffalo/ },
   count: { q: 'How many wings?', opts: [['8', /\b8\b/], ['12', /\b12\b/], ['16', /\b16\b/]], any: /\b(8|12|16)\b|eight|twelve|sixteen/ },
   size: { q: 'Which size?', opts: [['14"', /\b14\b/], ['10"', /\b10\b/]], any: /\b(14|10)\b|large|small|personal/ },
+  // Donatos toppings (the ones on Red Robin's Donatos pizzas). Create Your Own needs at least one.
+  toppings: { q: 'Which toppings? (1 is free)', opts: [['Pepperoni', /pepperoni/], ['Sausage', /sausage/], ['Bacon', /bacon/], ['Ham', /\bham\b/],
+    ['Ground Beef', /beef/], ['Mushrooms', /mushroom/], ['Green Peppers', /green pepper/], ['Banana Peppers', /banana/], ['Onions', /onion/],
+    ['Tomatoes', /tomato/], ['Spinach', /spinach/], ['Green Olives', /olive/], ['Extra Cheese', /extra cheese/]],
+    any: /pepperoni|sausage|bacon|ham|ground beef|beef|banana pepper|green pepper|pepper|onion|mushroom|tomato|spinach|olive|provolone|extra cheese|hot honey/ },
+  pizzaKind: { q: 'Which pizza?', opts: [['Pepperoni', /pepperoni/], ["Mike's Hot Honey Pepperoni", /hot honey/], ['The Works', /works/], ['Serious Cheese', /cheese/],
+    ['Serious Meat', /meat/], ["Founder's Favorite", /founder/], ['Very Vegy', /vegy|veggie/], ['Create Your Own', /create|own|cyo/]],
+    any: /create|own|cyo|works|cheese|meat|founder|vegy|veggie|pepperoni|sausage|bacon|ham|ground beef|beef|banana pepper|green pepper|pepper|onion|mushroom|tomato|spinach|olive|provolone|extra cheese|hot honey/ },
   kidsPizza: { q: 'Pepperoni or cheese?', opts: [['Pepperoni', /pepperoni/], ['Cheese', /cheese/]], any: /pepperoni|cheese/ },
   sauce: { q: 'Which sauce?', opts: [['Ranch', /ranch/], ['Honey Mustard', /honey mustard/], ['Whiskey River BBQ', /bbq|whiskey/], ['Campfire Sauce', /campfire sauce/], ['Campfire Mayo', /campfire mayo/],
     ['Smoke & Pepper Ketchup', /ketchup/], ['Salsa', /salsa/], ['Buzz', /buzz/]],
@@ -89,9 +97,10 @@ const CATS = {
     ['Serious Meat', ['meat pizza'], ['size']],
     ["Founder's Favorite", ['founders', 'founder'], ['size']],
     ['Very Vegy', ['vegy', 'veggie pizza'], ['size']],
-    ['Very Vegy, Gluten Free Cauliflower Crust', ['gluten free pizza', 'cauliflower', 'gf pizza'], []],
-    ['Create Your Own Pizza', ['create your own', 'cyo', 'build your own pizza'], ['size']],
-    ['Donatos 10" Pizza (appetizer)', ['10 pizza', 'app pizza'], []],
+    ['Very Vegy, Gluten Free Cauliflower Crust', ['gluten free pizza', 'cauliflower', 'gf pizza', 'very vegy cauliflower', 'vegy cauliflower', 'cauliflower crust', 'very vegy gf'], []],
+    ['Create Your Own Pizza', ['create your own', 'cyo', 'build your own pizza', 'build your own'], ['size', 'toppings']],
+    ['Donatos 10" Pizza (appetizer)', ['10 pizza', 'app pizza', 'appetizer pizza'], ['pizzaKind']],
+    ['Donatos Pizza', ['pizza', 'donatos', 'donatos pizza'], ['pizzaKind', 'size']],
   ],
   Wings: [
     ['Bone-In Wings', ['wings', 'wing', 'bone in'], ['flavor', 'count']],
@@ -254,7 +263,7 @@ const stem = t => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t);
 const toks = s => norm(s).split(' ').filter(t => t && !STOP.has(t)).map(stem);
 
 export const MENU = Object.entries(CATS).flatMap(([cat, list]) => list.map(([name, aliases, asks]) => ({
-  name, cat, asks, side: cat === 'Sides', wing: cat === 'Wings',
+  name, cat, asks, side: cat === 'Sides', wing: cat === 'Wings', pizza: /pizza/i.test(name) || cat === 'Donatos Pizza', generic: name === 'Donatos Pizza', kids: cat === 'Kids',
   keys: [toks(name), ...aliases.map(toks)].filter(k => k.length),
 })));
 
@@ -264,12 +273,15 @@ const has = (lineToks, t) => lineToks.some(l => l === t || (l.length >= 4 && t.s
 export function matchLine(text) {
   const lt = toks(text); if (!lt.length) return null;
   const wingy = /\b(wings?|boneless)\b/.test(norm(text));
+  const pizzay = /\b(pizza|cyo|donatos|create your own|build your own)\b/.test(norm(text));
   let best = null, bestScore = 0, bestKey = null, main = null, mainScore = 0, mainKey = null;
   for (const it of MENU) {
     let s = 0, key = null;
     for (const k of it.keys) if (k.every(t => has(lt, t))) { const v = k.length + (k === it.keys[0] ? 0.5 : 0); if (v > s) { s = v; key = k; } }
     if (!s) continue;
     if (it.wing && wingy) s += 5;
+    if (it.pizza && pizzay && !it.generic) s += 5;
+    if (it.kids && /\bkids?\b/.test(norm(text))) s += 3; // "cyo bacon mushrooms" is a pizza, not the 'Shroom burger
     if (s > bestScore) { bestScore = s; best = it; bestKey = key; }
     if (!it.side && s > mainScore) { mainScore = s; main = it; mainKey = key; }
   }
@@ -323,7 +335,7 @@ export function analyze(text) {
       if (a.only && !a.only.test(all)) continue;
       if (A.skip && A.skip.test(all)) continue;
       // For side/patty questions look at the whole line; item names like "Bacon Cheeseburger" don't answer "cheese"
-      const hay = k === 'kidsPizza' || k === 'flavor' || k === 'sauce' || k === 'shake' ? rest + ' ' + all.replace(norm(e.item.name), '') : all;
+      const hay = k === 'kidsPizza' || k === 'pizzaKind' || k === 'toppings' || k === 'flavor' || k === 'sauce' || k === 'shake' ? rest + ' ' + all.replace(norm(e.item.name), '') : all;
       if (!A.any.test(hay) && !e.missing.includes(k)) e.missing.push(k);
     }
   }

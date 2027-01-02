@@ -1,4 +1,4 @@
 {
-  "version": "2.21.0",
-  "notes": "The whole Red Robin menu is in Brain now.\n\n• Every item from all 18 sections of the menu: burgers, Big Yummm Deals (Haystack, Red's Double, Bacon Ranch, Bleu Ribbon), wings, Donatos, entrées, salads, sides, kids, desserts, gourmet milkshakes, drinks and the bar.\n• New burgers: Monster Double and Cheesy Bacon Fondue. New entrées: Crispy Chicken Strips, Buzz Crispy Chicken Strips and the Ensenada Chicken Platter.\n• Shakes ask which flavor, and tenders and strips ask which sauce.\n• Fixed some wrong guesses: \"steak fries\" no longer turns into the A.1. Steakhouse, and \"pretzel bites\" isn't wings anymore."
+  "version": "2.21.1",
+  "notes": "The full Donatos menu is in Work orders.\n\n• Create Your Own asks for the size and toppings: pepperoni, sausage, bacon, ham, ground beef, mushrooms, green or banana peppers, onions, tomatoes, spinach, green olives or extra cheese.\n• Type just \"pizza\" and Brain asks which pizza and which size (14\" or 10\").\n• The 10\" appetizer pizza asks which pizza, and the kids' 7\" and the 7\" pizza deal ask pepperoni or cheese.\n• \"very vegy cauliflower\" finds the gluten-free cauliflower crust."
 }
