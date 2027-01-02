@@ -1,4 +1,4 @@
-// Red Robin + Donatos menu (item names read from redrobin.com, Jan 2027) and the questions each item needs
+// Red Robin + Donatos menu (every item name on redrobin.com/menu, all 18 sections, Jan 2027) and the questions each item needs
 // answered when you take a phone order. Used by the Work order editor to check an order live as you type.
 // Menus vary by location; this is names only (no prices, no descriptions).
 
@@ -23,10 +23,12 @@ export const ASKS = {
   count: { q: 'How many wings?', opts: [['8', /\b8\b/], ['12', /\b12\b/], ['16', /\b16\b/]], any: /\b(8|12|16)\b|eight|twelve|sixteen/ },
   size: { q: 'Which size?', opts: [['14"', /\b14\b/], ['10"', /\b10\b/]], any: /\b(14|10)\b|large|small|personal/ },
   kidsPizza: { q: 'Pepperoni or cheese?', opts: [['Pepperoni', /pepperoni/], ['Cheese', /cheese/]], any: /pepperoni|cheese/ },
-  sauce: { q: 'Which dipping sauce?', opts: [['Ranch', /ranch/], ['Honey Mustard', /honey mustard/], ['BBQ', /bbq|whiskey/], ['Campfire', /campfire/], ['Buzz', /buzz/]],
+  sauce: { q: 'Which sauce?', opts: [['Ranch', /ranch/], ['Honey Mustard', /honey mustard/], ['Whiskey River BBQ', /bbq|whiskey/], ['Campfire Sauce', /campfire sauce/], ['Campfire Mayo', /campfire mayo/],
+    ['Smoke & Pepper Ketchup', /ketchup/], ['Salsa', /salsa/], ['Buzz', /buzz/]],
     any: /ranch|mustard|bbq|whiskey|campfire|buzz|ketchup|sauce/ },
-  shake: { q: 'Which flavor?', opts: [['Vanilla', /vanilla/], ['Chocolate', /chocolate/], ['Strawberry', /strawberry/], ['Oreo', /oreo/], ['Salted Caramel', /caramel/]],
-    any: /vanilla|chocolate|strawberry|oreo|caramel|cookie dough|mint|peanut/ },
+  shake: { q: 'Which flavor?', opts: [['Vanilla', /vanilla/], ['Chocolate', /chocolate/], ['Strawberry', /strawberry/], ['Oreo Cookie Magic', /oreo/],
+    ['Salted Caramel Brownie', /caramel/], ['Cookie Dough', /cookie dough/], ['Oreo Candy Cane', /candy cane/], ['Chocolate Covered Pretzel', /pretzel/]],
+    any: /vanilla|chocolate|strawberry|oreo|caramel|cookie dough|candy cane|pretzel/ },
 };
 // Extra questions triggered by what's on a line (e.g. a house salad side needs a dressing)
 export const LINE_RULES = [{ test: /house salad|side salad/, ask: 'dressing' }];
@@ -44,18 +46,28 @@ const CATS = {
     ['Banzai', ['banzai burger'], BURGER],
     ["Smashed Avocado 'n Bacon", ['smashed avocado', 'avocado bacon', 'avo bacon'], BURGER],
     ['Prime Rib Stack', ['prime rib'], BURGER],
-    ['Haystack', ['haystack', 'haystack burger', 'hay stack'], BURGER],
     ['MadLove', ['mad love'], BURGER],
     ['A.1. Steakhouse', ['a1', 'a1 steakhouse', 'steakhouse'], BURGER],
     ['Jalapeño Heatwave', ['heatwave', 'jalapeno', 'heat wave'], BURGER],
     ["Sautéed 'Shroom", ['shroom', 'mushroom', 'sauteed shroom'], BURGER],
+    ['Monster Double', ['monster'], BURGER],
+    ['Cheesy Bacon Fondue', ['fondue', 'bacon fondue'], BURGER],
     ['Keep It Simple', ['simple', 'kis'], ['patty', { k: 'temp', only: /beef/ }, 'side']],
     ['The Wedgie', ['wedgie'], BURGER],
     ['The Impossible Cheeseburger', ['impossible', 'impossible burger'], S],
     ['The Veggie', ['veggie burger', 'veggie'], S],
     ['Turkey Burger', ['turkey'], S],
   ],
+  'Big Yummm Deals': [
+    ['Haystack Double Burger Deal', ['haystack', 'haystack burger', 'hay stack', 'haystack double'], BURGER],
+    ["Red's Double Burger Deal", ['reds double', 'red double'], BURGER],
+    ['Bacon Ranch Double Burger Deal', ['bacon ranch', 'bacon ranch double'], BURGER],
+    ['Bleu Ribbon Burger Deal', ['bleu ribbon', 'blue ribbon'], BURGER],
+    ['Donatos 7" Pizza Deal', ['7 pizza deal', 'pizza deal'], ['kidsPizza']],
+    ['Signature Grilled Chicken & Broccoli Deal', ['grilled chicken broccoli', 'chicken broccoli deal', 'chicken and broccoli'], []],
+  ],
   'Wraps & Sandwiches': [
+    ['Crispy Chicken Sandwich', ['crispy chicken'], S],
     ['Classic Crispy Chicken Sandwich', ['classic crispy', 'crispy chicken sandwich', 'chicken sandwich'], S],
     ['Bacon Club Crispy Chicken Sandwich', ['bacon club'], S],
     ['Buzz Ranch Crispy Chicken Sandwich', ['buzz ranch'], S],
@@ -79,10 +91,11 @@ const CATS = {
     ['Very Vegy', ['vegy', 'veggie pizza'], ['size']],
     ['Very Vegy, Gluten Free Cauliflower Crust', ['gluten free pizza', 'cauliflower', 'gf pizza'], []],
     ['Create Your Own Pizza', ['create your own', 'cyo', 'build your own pizza'], ['size']],
+    ['Donatos 10" Pizza (appetizer)', ['10 pizza', 'app pizza'], []],
   ],
   Wings: [
     ['Bone-In Wings', ['wings', 'wing', 'bone in'], ['flavor', 'count']],
-    ['Boneless Bites', ['boneless', 'boneless wings', 'chicken bites', 'bites'], ['flavor']],
+    ['Boneless Bites', ['boneless', 'boneless wings', 'boneless chicken bites', 'boneless bites'], ['flavor']],
   ],
   Appetizers: [
     ['Towering Onion Rings', ['towering', 'onion rings'], []],
@@ -98,7 +111,10 @@ const CATS = {
     ['Guacamole, Salsa and Chips', ['guac', 'chips and salsa', 'guacamole'], []],
   ],
   Entrées: [
-    ['Clucks & Fries', ['clucks', 'tenders', 'chicken tenders', 'chicken strips'], ['sauce']],
+    ['Clucks & Fries', ['clucks', 'tenders', 'chicken tenders'], ['sauce']],
+    ['Crispy Chicken Strips', ['chicken strips', 'strips'], ['sauce', 'side']],
+    ['Buzz Crispy Chicken Strips', ['buzz strips', 'buzz chicken strips'], ['side']],
+    ['Ensenada Chicken Platter', ['ensenada'], []],
     ['Santa Fe Salmon', ['santa fe'], S],
     ['Grilled Salmon', ['salmon'], S],
     ['Teriyaki Salmon', [], S],
@@ -124,19 +140,44 @@ const CATS = {
     ['Steamed Broccoli', ['broccoli', 'brocc'], []],
     ['Garlic Parmesan Broccoli', ['garlic parm broccoli', 'parm broccoli'], []],
     ['House Salad', ['side salad'], ['dressing']],
-    ['Side Caesar', ['side caesar', 'caesar side'], []],
+    ['Everything Caesar Salad - Side', ['side caesar', 'caesar side'], []],
     ['Coleslaw', ['slaw'], []],
     ['Mac It Yours', ['mac', 'mac and cheese', 'mac n cheese'], []],
+    ['Side of Sauce', ['side sauce', 'extra sauce', 'get saucy'], ['sauce']],
   ],
   Kids: [
     ["Red's Cheeseburger", ['kids cheeseburger', 'kids burger'], ['patty', 'side']],
     ['Corn Doggies', ['corn dog', 'corn dogs'], ['side']],
     ['Cluck-A-Doodles', ['cluck a doodles', 'kids chicken', 'kids tenders'], ['side']],
     ["Grilled Chicken Dip'ns", ['dipns', 'kids grilled chicken'], ['side']],
-    ['Donatos 7" Kids Pizza', ['kids pizza'], ['kidsPizza']],
+    ['Donatos 7" Kids Pizza', ['kids pizza', 'donatos 7 pizza', '7 pizza'], ['kidsPizza']],
+    ['Kids Creamy Milkshake', ['kids shake', 'kids milkshake', 'creamy milkshake'], ['shake']],
+    ['Kids Oreo Cookie Magic Milkshake', ['kids oreo shake'], []],
+    ['Kids Salted Caramel Brownie Milkshake', ['kids caramel shake'], []],
+    ['Kids Cookie Dough Milkshake', ['kids cookie dough shake'], []],
+    ['Kids Oreo Candy Cane Milkshake', ['kids candy cane shake'], []],
+    ['Kids Root Beer Float', ['kids float'], []],
+    ['Kids Island Breeze Dirty Soda', ['kids island breeze'], []],
+    ['Kids Coconut Cola Dirty Soda', ['kids coconut cola'], []],
+    ['Kids Wild Raspberry Dirty Soda', ['kids wild raspberry'], []],
+    ['Kids Dragon Fruit Dirty Soda', ['kids dragon fruit'], []],
+    ['Kids Desert Pear Dirty Soda', ['kids desert pear'], []],
+    ['Kids Candied Orange Dirty Soda', ['kids candied orange'], []],
+    ['Kids Vanilla Dr Pepper Dirty Soda', ['kids vanilla dr pepper'], []],
+    ['Kids Freckled Lemonade', ['kids freckled', 'kids lemonade'], []],
+    ['Kids Sunset Lemonade', ['kids sunset'], []],
+    ["Kids Poppin' Purple Lemonade", ['kids poppin purple', 'kids purple lemonade'], []],
   ],
   Desserts: [
     ['Milkshake', ['shake', 'milk shake'], ['shake']],
+    ['Vanilla Milkshake', ['vanilla shake'], []],
+    ['Chocolate Milkshake', ['chocolate shake'], []],
+    ['Strawberry Milkshake', ['strawberry shake'], []],
+    ['Oreo Cookie Magic Milkshake', ['oreo shake', 'oreo cookie magic'], []],
+    ['Salted Caramel Brownie Milkshake', ['salted caramel shake', 'caramel brownie shake'], []],
+    ['Cookie Dough Milkshake', ['cookie dough shake'], []],
+    ['Oreo Candy Cane Milkshake', ['candy cane shake', 'oreo candy cane'], []],
+    ['Chocolate Covered Pretzel Milkshake', ['pretzel shake', 'chocolate pretzel shake'], []],
     ['Cookie Dough Mudd Pie', ['mudd pie', 'mud pie'], []],
     ['Lemon Cream Layer Cake', ['lemon cake'], []],
     ['Fudge-Filled Chocolate Chip Cookies', ['cookies', 'cookie'], []],
@@ -155,6 +196,15 @@ const CATS = {
     ['Root Beer Float', ['float'], []],
     ['Red Bull', [], []],
     ['Tropical Dragon Fruit Refresher', ['dragon fruit refresher'], []],
+    ['Tropical Dragon Fruit Red Bull Refresher', ['dragon fruit red bull'], []],
+    ['Sunset Red Bull Refresher', ['sunset red bull'], []],
+    ["Poppin' Purple Red Bull Refresher", ['poppin purple red bull', 'purple red bull'], []],
+    ['Raspberry Limeade Red Bull Refresher', ['raspberry limeade red bull'], []],
+    ['Mango Passion Red Bull Refresher', ['mango red bull', 'mango passion red bull'], []],
+    ["Santa's Little Helper Dirty Soda", ['santas little helper', 'santa'], []],
+    ['Sunset Lemonade', [], []],
+    ['Very Berry Raspberry Limeade', ['very berry', 'berry limeade'], []],
+    ['Orange Cream Soda', ['orange cream'], []],
     ['Sunset Refresher', [], []],
     ["Poppin' Purple Refresher", ['poppin purple'], []],
     ['Raspberry Limeade Refresher', ['raspberry limeade'], []],
@@ -166,6 +216,34 @@ const CATS = {
     ['Dragon Fruit Dirty Soda', ['dragon fruit soda'], []],
     ['Wild Raspberry Dirty Soda', ['wild raspberry'], []],
     ['Candied Orange Dirty Soda', ['candied orange'], []],
+  ],
+  Bar: [
+    ['Spiked Coconut Cola Dirty Soda', ['spiked coconut cola'], []],
+    ['Spiked Dragon Fruit Dirty Soda', ['spiked dragon fruit'], []],
+    ['Spiked Desert Pear Dirty Soda', ['spiked desert pear'], []],
+    ['Spiked Wild Raspberry Dirty Soda', ['spiked wild raspberry'], []],
+    ['Spiked Candied Orange Dirty Soda', ['spiked candied orange'], []],
+    ['Spiked Vanilla Dr Pepper Dirty Soda', ['spiked vanilla dr pepper', 'spiked dr pepper'], []],
+    ["Spiked Santa's Little Helper Dirty Soda", ['spiked santa'], []],
+    ['Spiked Freckled Lemonade', ['spiked freckled', 'spiked lemonade'], []],
+    ['Garage Beer', [], []],
+    ['Garage Beer Lime', ['garage lime'], []],
+    ['Blue Moon Belgian White', ['blue moon'], []],
+    ['Guinness', [], []],
+    ['House Margarita', ['margarita', 'marg'], []],
+    ['Watermelon Dragon Fruit Margarita', ['watermelon margarita', 'watermelon marg'], []],
+    ['Spicy Passion Mango Margarita', ['spicy mango margarita', 'spicy marg'], []],
+    ['Ocean Blue Patrón Margarita', ['ocean blue', 'patron margarita'], []],
+    ['Casamigos Cadillac Margarita', ['cadillac', 'casamigos'], []],
+    ['Freckled Strawberry Daiqurita', ['daiqurita', 'strawberry daiqurita'], []],
+    ['Captain Colada', ['colada'], []],
+    ['Tropical Mai Tai', ['mai tai'], []],
+    ['Long Island Iced Tea', ['long island'], []],
+    ['Espresso Martini', [], []],
+    ['Peppermint Espresso Martini', ['peppermint martini'], []],
+    ['Pop Pop Fizz', [], []],
+    ["Tito's Fishbowl", ['fishbowl', 'titos'], []],
+    ['Old Fashioned', [], []],
   ],
 };
 
@@ -180,20 +258,24 @@ export const MENU = Object.entries(CATS).flatMap(([cat, list]) => list.map(([nam
   keys: [toks(name), ...aliases.map(toks)].filter(k => k.length),
 })));
 
-const has = (lineToks, t) => lineToks.some(l => l === t || (l.length >= 4 && t.startsWith(l)));
+// A word counts if it's the same, or a big enough start of it ("cheeseburg"), but "steak" isn't "steakhouse"
+const has = (lineToks, t) => lineToks.some(l => l === t || (l.length >= 4 && t.startsWith(l) && l.length >= t.length * 0.6));
 /** Best menu item named on a line, or null. Every word of the name (or of one nickname) must be there. */
 export function matchLine(text) {
   const lt = toks(text); if (!lt.length) return null;
-  const wingy = /\b(wings?|boneless|bites)\b/.test(norm(text));
-  let best = null, bestScore = 0;
+  const wingy = /\b(wings?|boneless)\b/.test(norm(text));
+  let best = null, bestScore = 0, bestKey = null, main = null, mainScore = 0, mainKey = null;
   for (const it of MENU) {
-    let s = 0;
-    for (const k of it.keys) if (k.every(t => has(lt, t))) s = Math.max(s, k.length + (k === it.keys[0] ? 0.5 : 0));
+    let s = 0, key = null;
+    for (const k of it.keys) if (k.every(t => has(lt, t))) { const v = k.length + (k === it.keys[0] ? 0.5 : 0); if (v > s) { s = v; key = k; } }
     if (!s) continue;
     if (it.wing && wingy) s += 5;
-    if (!it.side) s += 100; // a line naming a burger and a side ("royal, sweet potato fries") is the burger
-    if (s > bestScore) { bestScore = s; best = it; }
+    if (s > bestScore) { bestScore = s; best = it; bestKey = key; }
+    if (!it.side && s > mainScore) { mainScore = s; main = it; mainKey = key; }
   }
+  // A line naming a burger and a side ("royal sub turkey, sweet potato fries") is the burger,
+  // unless the side's name contains the other one ("everything caesar salad side" is the side).
+  if (best?.side && main && !mainKey.every(t => bestKey.includes(t))) return main;
   return best;
 }
 

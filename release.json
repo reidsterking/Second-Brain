@@ -1,4 +1,4 @@
 {
-  "version": "2.20.2",
-  "notes": "Added the Haystack burger.\n\n• Type \"hay\" in a Work order and Brain offers Haystack.\n• It asks pink or no pink and which side, like the other burgers."
+  "version": "2.21.0",
+  "notes": "The whole Red Robin menu is in Brain now.\n\n• Every item from all 18 sections of the menu: burgers, Big Yummm Deals (Haystack, Red's Double, Bacon Ranch, Bleu Ribbon), wings, Donatos, entrées, salads, sides, kids, desserts, gourmet milkshakes, drinks and the bar.\n• New burgers: Monster Double and Cheesy Bacon Fondue. New entrées: Crispy Chicken Strips, Buzz Crispy Chicken Strips and the Ensenada Chicken Platter.\n• Shakes ask which flavor, and tenders and strips ask which sauce.\n• Fixed some wrong guesses: \"steak fries\" no longer turns into the A.1. Steakhouse, and \"pretzel bites\" isn't wings anymore."
 }
